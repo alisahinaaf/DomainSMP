@@ -1,0 +1,19 @@
+# Ultimate (Domain) barı
+ultimate:
+  charge-per-second: 0.9      # zamanla dolum (yaklaşık 110 sn'de dolar)
+  charge-per-hit: 2.5         # her vuruş / yetenek isabeti
+  charge-per-ability: 4.0     # her yetenek kullanımı
+
+domain:
+  cast-seconds: 3.5           # Domain açılış animasyonu
+  collision-window-seconds: 3.0   # bu süre içinde açılan domainler çakışır
+  collision-max-distance: 150     # çakışma için maksimum mesafe (blok)
+  duration:
+    single: 30
+    combined: 25
+    zero: 20
+  radius:
+    single: 38
+    pair: 52
+    triple: 66
+    zero: 84

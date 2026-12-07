@@ -1,0 +1,63 @@
+package me.domainsmp;
+
+import org.bukkit.Location;
+import org.bukkit.configuration.file.FileConfiguration;
+
+import java.util.EnumSet;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+public final class DomainDefs {
+    private DomainDefs() {}
+
+    public static Domain create(DomainSMP pl, EnumSet<AbilityType> comps, List<UUID> owners, Location c) {
+        FileConfiguration cf = pl.getConfig();
+        int n = comps.size();
+        String key = comps.stream().map(Enum::name).collect(Collectors.joining("+"));
+        String name, sub;
+        double radius;
+        int secs;
+        switch (n) {
+            case 1 -> {
+                AbilityType t = comps.iterator().next();
+                name = t.domain;
+                sub = t.tr + " Domain'i";
+                radius = cf.getDouble("domain.radius.single", 38);
+                secs = cf.getInt("domain.duration.single", 30);
+            }
+            case 2 -> {
+                name = switch (key) {
+                    case "EXECUTION+RAGNAROK" -> "BLOOD APOCALYPSE";
+                    case "EXECUTION+RIFT" -> "FRACTURED FUNERAL";
+                    case "EXECUTION+VOID" -> "BLOOD VOID";
+                    case "RAGNAROK+RIFT" -> "WORLD FRACTURE";
+                    case "RAGNAROK+VOID" -> "SINGULARITY";
+                    default -> "INFINITE NOTHING";
+                };
+                sub = "Birleşik Domain";
+                radius = cf.getDouble("domain.radius.pair", 52);
+                secs = cf.getInt("domain.duration.combined", 25);
+            }
+            case 3 -> {
+                name = switch (key) {
+                    case "EXECUTION+RAGNAROK+RIFT" -> "CHAOS PARADISE";
+                    case "EXECUTION+RAGNAROK+VOID" -> "END OF BLOOD";
+                    case "EXECUTION+RIFT+VOID" -> "ETERNAL NIGHTMARE";
+                    default -> "COLLAPSE OF REALITY";
+                };
+                sub = "Üçlü Birleşik Domain";
+                radius = cf.getDouble("domain.radius.triple", 66);
+                secs = cf.getInt("domain.duration.combined", 25);
+            }
+            default -> {
+                name = "DOMAIN ZERO";
+                sub = "THE FINAL REALITY";
+                radius = cf.getDouble("domain.radius.zero", 84);
+                secs = cf.getInt("domain.duration.zero", 20);
+            }
+        }
+        boolean barrier = n == 4 || (n >= 2 && comps.contains(AbilityType.RAGNAROK));
+        return new Domain(key, name, sub, comps, owners, c, radius, secs * 20, barrier);
+    }
+}
