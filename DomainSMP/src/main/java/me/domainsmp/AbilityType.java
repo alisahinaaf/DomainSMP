@@ -6,22 +6,22 @@ import org.bukkit.Material;
 public enum AbilityType {
     // Domain sahipleri (sıra önemli: EnumSet sırası birleşim anahtarını belirler)
     EXECUTION("İnfaz", true, Material.NETHERITE_SWORD, Material.RED_DYE, "#e01b24", Color.fromRGB(225, 25, 35),
-            "Blood Rush", "Crimson Execution", "Kill Instinct", "RED FUNERAL", 8, 16),
+            "Blood Chain", "Crimson Guillotine", "Kill Instinct", "RED FUNERAL", 8, 16),
     RAGNAROK("Yıkım", true, Material.MACE, Material.GOLD_INGOT, "#ffc233", Color.fromRGB(255, 196, 40),
-            "World Breaker", "Collapse", "Overpower", "END OF EVERYTHING", 12, 20),
+            "Titan Slam", "Meteor Strike", "Overpower", "END OF EVERYTHING", 12, 20),
     RIFT("Uzay Yırtılması", true, Material.ENDER_EYE, Material.AMETHYST_SHARD, "#b04dff", Color.fromRGB(165, 65, 255),
             "Space Crush", "Dimensional Break", "Spatial Distortion", "FRACTURED REALITY", 9, 14),
     VOID("Hiçlik", true, Material.ECHO_SHARD, Material.CRYING_OBSIDIAN, "#7a2cff", Color.fromRGB(105, 25, 190),
-            "Devour", "Nullification", "Void Presence", "THE LAST NOTHING", 12, 18),
+            "Event Horizon", "Silence Field", "Void Presence", "THE LAST NOTHING", 12, 18),
     // Domain'i olmayanlar
     INFERNO("Cehennem Ateşi", false, Material.BLAZE_ROD, Material.MAGMA_CREAM, "#ff3b1f", Color.fromRGB(255, 60, 20),
-            "Hellfire", "Infernal Ascension", "Hellborn", null, 8, 16),
+            "Infernal Beam", "Phoenix Ascension", "Hellborn", null, 8, 16),
     OBLIVION("Lanetli Enerji", false, Material.WITHER_SKELETON_SKULL, Material.FERMENTED_SPIDER_EYE, "#a020f0", Color.fromRGB(160, 30, 240),
-            "Cursed Impact", "Cursed Overdrive", "Cursed Resonance", null, 7, 22),
+            "Cursed Barrage", "Cursed Overdrive", "Cursed Resonance", null, 7, 22),
     PHANTOM("Hayalet", false, Material.PHANTOM_MEMBRANE, Material.GHAST_TEAR, "#8fd3ff", Color.fromRGB(140, 210, 255),
-            "Afterimage", "Phantom Field", "Ethereal", null, 9, 20),
+            "Phantom Legion", "Haunted Field", "Ethereal", null, 9, 20),
     BLOOD_MOON("Kanlı Ay", false, Material.NETHERITE_AXE, Material.REDSTONE, "#b0001a", Color.fromRGB(176, 0, 26),
-            "Moonfall", "Eclipse Rage", "Lunar Fury", null, 12, 25);
+            "Blood Moon Descends", "Eclipse Rage", "Lunar Fury", null, 12, 25);
 
     public final String tr;
     public final boolean hasDomain;

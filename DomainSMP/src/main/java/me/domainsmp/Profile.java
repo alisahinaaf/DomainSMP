@@ -12,7 +12,7 @@ public final class Profile {
     public double ult;
     public int stacks;
     public boolean empowered, passiveOn;
-    public long lastUse, weakenedUntil, overdriveUntil, eclipseUntil, noFallUntil, auraUntil;
+    public long lastUse, weakenedUntil, overdriveUntil, eclipseUntil, noFallUntil, auraUntil, silencedUntil;
     public final Map<String, Long> cd = new HashMap<>();
     public BossBar bar;
 

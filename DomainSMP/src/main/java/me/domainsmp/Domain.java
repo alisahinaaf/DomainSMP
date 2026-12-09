@@ -1,18 +1,10 @@
 package me.domainsmp;
 
 import org.bukkit.Location;
-import org.bukkit.entity.Entity;
 
 import java.util.*;
 
 public final class Domain {
-    public static final class Floater {
-        public final Entity e; public final Location base; public final double phase, amp, spin;
-        public Floater(Entity e, Location base, double phase, double amp, double spin) {
-            this.e = e; this.base = base; this.phase = phase; this.amp = amp; this.spin = spin;
-        }
-    }
-
     public final String key, name, sub;
     public final EnumSet<AbilityType> comps;
     public final List<UUID> owners;
@@ -21,10 +13,14 @@ public final class Domain {
     public final int duration;
     public final boolean barrier;
     public int age;
-    public final List<Floater> floaters = new ArrayList<>();
+    public int theme, slot;
+    public Arena arena;
+    public final Map<UUID, Location> returns = new HashMap<>();
     public final Set<UUID> inside = new HashSet<>();
     public final List<Location> cracks = new ArrayList<>();
     public final List<double[]> tears = new ArrayList<>();
+    /** Parçacıktan yüzen objeler: {x,y,z,tür,boyut,faz,dönüş}  tür: 0 kaya, 1 platform, 2 cam kırığı */
+    public final List<double[]> props = new ArrayList<>();
 
     public Domain(String key, String name, String sub, EnumSet<AbilityType> comps, List<UUID> owners,
                   Location center, double radius, int duration, boolean barrier) {

@@ -2,7 +2,9 @@ package me.domainsmp;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.Event;
@@ -10,7 +12,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -26,8 +30,14 @@ public final class Events implements Listener {
     private final DomainSMP pl;
     public Events(DomainSMP pl) { this.pl = pl; }
 
+    private boolean isDim(World w) { return w != null && w == DimensionWorld.get(); }
+
     @EventHandler
-    public void onJoin(PlayerJoinEvent e) { pl.load(e.getPlayer()); }
+    public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        pl.load(p);
+        Bukkit.getScheduler().runTaskLater(pl, () -> { if (p.isOnline()) pl.domains.onJoin(p); }, 5L);
+    }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
@@ -42,24 +52,42 @@ public final class Events implements Listener {
         String kind = Items.kind(e.getItem());
         if (kind == null) return;
         Action a = e.getAction();
+        Player p = e.getPlayer();
+        if (a == Action.LEFT_CLICK_AIR || a == Action.LEFT_CLICK_BLOCK) {
+            if (kind.equals("ACTIVE") && pl.domains.control(p, p.isSneaking())) e.setCancelled(true);
+            return;
+        }
         if (a != Action.RIGHT_CLICK_AIR && a != Action.RIGHT_CLICK_BLOCK) return;
         e.setUseItemInHand(Event.Result.DENY);
-        Player p = e.getPlayer();
         if (kind.equals("ACTIVE")) pl.abilities.cast(p, p.isSneaking() ? 2 : 1);
-        else if (kind.equals("ULTIMATE")) Util.bar(p, "<gray>Domain'i açmak için çekirdeği <white>yere at (Q)");
     }
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent e) {
-        String kind = Items.kind(e.getItemDrop().getItemStack());
+        ItemStack st = e.getItemDrop().getItemStack();
+        String kind = Items.kind(st);
         if (kind == null) return;
         e.setCancelled(true);
-        if (kind.equals("ULTIMATE")) pl.domains.tryActivate(e.getPlayer());
+        AbilityType t = Items.typeOf(st);
+        if (t == null) return;
+        if (t.hasDomain) pl.domains.tryActivate(e.getPlayer());
+        else Util.bar(e.getPlayer(), "<gray>Bu yeteneğin Domain'i yok.");
     }
 
     @EventHandler
     public void onPlace(BlockPlaceEvent e) {
-        if (Items.isKit(e.getItemInHand())) e.setCancelled(true);
+        if (Items.isKit(e.getItemInHand())) { e.setCancelled(true); return; }
+        if (isDim(e.getBlock().getWorld()) && !e.getPlayer().hasPermission("domainsmp.admin")) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onBreak(BlockBreakEvent e) {
+        if (isDim(e.getBlock().getWorld()) && !e.getPlayer().hasPermission("domainsmp.admin")) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onSpawn(CreatureSpawnEvent e) {
+        if (isDim(e.getLocation().getWorld())) e.setCancelled(true);
     }
 
     @EventHandler
@@ -87,6 +115,7 @@ public final class Events implements Listener {
         pr.ult *= 0.5;
         pr.empowered = false;
         pr.stacks = 0;
+        pl.domains.onDeath(e.getEntity());
     }
 
     @EventHandler
@@ -109,6 +138,7 @@ public final class Events implements Listener {
         }
         Entity dmgr = e.getDamager();
         if (dmgr instanceof Projectile pj && pj.getShooter() instanceof Player sp) dmgr = sp;
+        Player healer = null;
         if (dmgr instanceof Player a && !Abilities.inAbility) {
             Profile ap = pl.profile(a);
             if (ap.type != null) {
@@ -120,13 +150,12 @@ public final class Events implements Listener {
                         DomainVisuals.crack(e.getEntity().getLocation(), Color.fromRGB(225, 25, 35));
                 }
                 if (ap.type == AbilityType.BLOOD_MOON && ap.passiveOn) mul *= 1 + pl.abilities.lunarBonus(a);
-                if (ap.overdriveUntil > now) {
-                    Fx.part(e.getEntity().getLocation().add(0, 1, 0), org.bukkit.Particle.ENCHANTED_HIT, 15, 0.5, 0.2);
-                    Fx.trans(e.getEntity().getLocation().add(0, 1, 0), 10, 0.5, Fx.PURPLE, Fx.BLK, 1.5f);
-                }
+                if (ap.overdriveUntil > now && e.getEntity() instanceof LivingEntity lv) pl.abilities.overdriveWave(a, lv);
+                if (ap.eclipseUntil > now) healer = a;
             }
         }
         if (mul != 1.0) e.setDamage(e.getDamage() * mul);
+        if (healer != null) pl.abilities.healPlayer(healer, e.getFinalDamage() * 0.25);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -139,11 +168,22 @@ public final class Events implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent e) {
+        Player p = e.getPlayer();
+        World dim = DimensionWorld.get();
+        if (dim != null && e.getTo() != null && !pl.domains.internalTp && !p.hasPermission("domainsmp.admin")) {
+            boolean leaving = e.getFrom().getWorld() == dim && e.getTo().getWorld() != dim;
+            boolean entering = e.getFrom().getWorld() != dim && e.getTo().getWorld() == dim;
+            if (leaving || entering) {
+                e.setCancelled(true);
+                Util.bar(p, "<red>Domain'den kaçış yok!");
+                return;
+            }
+        }
         PlayerTeleportEvent.TeleportCause c = e.getCause();
         if (c != PlayerTeleportEvent.TeleportCause.ENDER_PEARL && c != PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT) return;
-        if (pl.domains.teleportBlocked(e.getPlayer())) {
+        if (pl.domains.teleportBlocked(p)) {
             e.setCancelled(true);
-            Util.bar(e.getPlayer(), "<red>Domain ışınlanmayı kısıtlıyor!");
+            Util.bar(p, "<red>Domain ışınlanmayı kısıtlıyor!");
         }
     }
 }

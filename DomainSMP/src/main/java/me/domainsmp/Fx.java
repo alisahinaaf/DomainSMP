@@ -158,4 +158,18 @@ public final class Fx {
         double b = Math.max(0, Math.min(1, 2 - Math.abs(x - 4)));
         return Color.fromRGB((int) (r * 255), (int) (g * 255), (int) (b * 255));
     }
+
+    public static void arc(Location c, Vector u, Vector v, double r, double a0, double a1, int pts, Consumer<Location> f) {
+        for (int i = 0; i <= pts; i++) f.accept(pt(c, u, v, r, a0 + (a1 - a0) * i / pts));
+    }
+
+    public static void helix(Location from, Vector dir, double len, double r, double turns, double rot, int pts, Consumer<Location> f) {
+        Vector d = dir.clone().normalize();
+        Vector u = Util.side(d);
+        Vector v = u.clone().crossProduct(d).normalize();
+        for (int i = 0; i <= pts; i++) {
+            double t = (double) i / pts, a = rot + turns * 2 * Math.PI * t;
+            f.accept(from.clone().add(d.clone().multiply(len * t)).add(u.clone().multiply(Math.cos(a) * r)).add(v.clone().multiply(Math.sin(a) * r)));
+        }
+    }
 }

@@ -42,6 +42,7 @@ public final class DomainSMP extends JavaPlugin {
         getCommand("domain").setExecutor(cmd);
         getCommand("domain").setTabCompleter(cmd);
         for (Player p : Bukkit.getOnlinePlayers()) load(p);
+        Bukkit.getScheduler().runTask(this, () -> DimensionWorld.init(this));
         new BukkitRunnable() {
             int t = 0;
             @Override public void run() { t++; domains.tick(); mainTick(t); }
@@ -98,7 +99,7 @@ public final class DomainSMP extends JavaPlugin {
         pr.bar.progress((float) Math.max(0, Math.min(1, pr.ult / 100.0)));
         pr.bar.color(ready ? BossBar.Color.GREEN : BossBar.Color.PURPLE);
         pr.bar.name(Util.mm(pr.type.tag() + "<bold>" + pr.type.domain + "</bold> "
-                + (ready ? "<green><bold>HAZIR! <gray>Çekirdeği yere at (Q)" : "<gray>" + (int) pr.ult + "%")));
+                + (ready ? "<green><bold>HAZIR! <gray>Eşyayı yere at (Q)" : "<gray>" + (int) pr.ult + "%")));
     }
 
     // ------------------------------------------------ ana döngü

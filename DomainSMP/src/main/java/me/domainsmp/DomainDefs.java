@@ -11,6 +11,21 @@ import java.util.stream.Collectors;
 public final class DomainDefs {
     private DomainDefs() {}
 
+    public static int theme(String key) {
+        return switch (key) {
+            case "EXECUTION" -> 0; case "RAGNAROK" -> 1; case "RIFT" -> 2; case "VOID" -> 3;
+            case "EXECUTION+RAGNAROK" -> 4; case "EXECUTION+RIFT" -> 5; case "EXECUTION+VOID" -> 6;
+            case "RAGNAROK+RIFT" -> 7; case "RAGNAROK+VOID" -> 8; case "RIFT+VOID" -> 9;
+            case "EXECUTION+RAGNAROK+RIFT" -> 10; case "EXECUTION+RAGNAROK+VOID" -> 11;
+            case "EXECUTION+RIFT+VOID" -> 12; case "RAGNAROK+RIFT+VOID" -> 13;
+            default -> 14;
+        };
+    }
+
+    public static String keyOf(EnumSet<AbilityType> comps) {
+        return comps.stream().map(Enum::name).collect(Collectors.joining("+"));
+    }
+
     public static Domain create(DomainSMP pl, EnumSet<AbilityType> comps, List<UUID> owners, Location c) {
         FileConfiguration cf = pl.getConfig();
         int n = comps.size();

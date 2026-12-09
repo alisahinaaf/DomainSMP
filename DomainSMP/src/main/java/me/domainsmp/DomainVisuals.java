@@ -2,10 +2,7 @@ package me.domainsmp;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
-import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
-import org.joml.AxisAngle4f;
-import org.joml.Vector3f;
 
 import java.util.*;
 
@@ -43,87 +40,67 @@ public final class DomainVisuals {
     }
 
     // ------------------------------------------------------------ başlatma
-    public static void init(Domain d) {
+    public static void init(Domain d) { /* arena kurulumu DomainManager'da; çatlaklar kurulum bitince üretilir */ }
+
+    private static void genCracks(Domain d) {
+        double Rr = Math.min(d.radius, 40);
+        int lines = d.size() == 1 ? 16 : 12;
+        for (int k = 0; k < lines; k++) {
+            double ang = k * 2 * Math.PI / lines + R.nextDouble() * 0.3, x = 0, z = 0;
+            for (double s = 1; s < Rr * 0.95; s += 0.9) {
+                ang += (R.nextDouble() - 0.5) * 0.35;
+                x += Math.cos(ang) * 0.9; z += Math.sin(ang) * 0.9;
+                Location l = d.center.clone().add(x, 0, z);
+                double y = Util.groundAt(l.getWorld(), l.getX(), l.getZ(), d.center.getY());
+                if (Math.abs(y - d.center.getY()) > 0.01) { l.setY(y); d.cracks.add(l); }
+            }
+        }
+    }
+
+    public static void cleanup(Domain d) { d.props.clear(); }
+
+    // ------------------------------------------------------------ parçacıktan yüzen objeler
+    private static void props(Domain d) {
+        if (d.age % 2 != 0) return;
         World w = d.center.getWorld();
-        double Rr = d.radius;
-        if (d.comps.contains(RA)) {
-            int lines = d.size() == 1 ? 16 : 12;
-            for (int k = 0; k < lines; k++) {
-                double ang = k * 2 * Math.PI / lines + R.nextDouble() * 0.3;
-                double x = 0, z = 0;
-                for (double s = 1; s < Rr * 0.95; s += 0.9) {
-                    ang += (R.nextDouble() - 0.5) * 0.35;
-                    x += Math.cos(ang) * 0.9; z += Math.sin(ang) * 0.9;
-                    d.cracks.add(gl(d, d.center.clone().add(x, 0, z)));
+        for (double[] p : d.props) {
+            Location c = new Location(w, p[0], p[1] + Math.sin(d.age * 0.04 + p[5]) * 0.8, p[2]);
+            double size = p[4], ang = p[5] + d.age * p[6];
+            switch ((int) p[3]) {
+                case 0 -> {
+                    Fx.sphere(c, size * 0.7, 16, ang, q -> Fx.dust(q, Fx.BLK, 2.4f));
+                    Fx.sphere(c, size * 0.9, 8, -ang, q -> Fx.dust(q, Fx.GOLD, 1.4f));
+                    Fx.part(c.clone().add(0, -size, 0), Particle.ASH, 2, 0.3, 0.01);
+                }
+                case 1 -> {
+                    Fx.ringTilt(c, size, 28, ang, 0.05, 0.05, q -> Fx.dust(q, Fx.PURPLE, 1.6f));
+                    Fx.ring(c, size * 0.6, 16, -ang, q -> Fx.dust(q, Fx.BLK, 1.8f));
+                    Fx.ring(c, size * 0.25, 8, ang, q -> Fx.dust(q, Fx.WHITE, 1.2f));
+                    Fx.part(c.clone().add(0, -0.3, 0), Particle.END_ROD, 1, size * 0.5, 0.01);
+                }
+                default -> {
+                    Location top = c.clone().add(0, size, 0), bot = c.clone().add(0, -size * 0.8, 0);
+                    Location sa = c.clone().add(Math.cos(ang) * size * 0.35, 0, Math.sin(ang) * size * 0.35);
+                    Location sb = c.clone().add(-Math.cos(ang) * size * 0.35, 0, -Math.sin(ang) * size * 0.35);
+                    Fx.line(top, sa, 0.35, q -> Fx.dust(q, Fx.WHITE, 1.0f));
+                    Fx.line(sa, bot, 0.35, q -> Fx.dust(q, Fx.PURPLE, 1.0f));
+                    Fx.line(bot, sb, 0.35, q -> Fx.dust(q, Fx.WHITE, 1.0f));
+                    Fx.line(sb, top, 0.35, q -> Fx.dust(q, Fx.PURPLE, 1.0f));
                 }
             }
-            Material[] ms = {Material.BLACKSTONE, Material.COBBLED_DEEPSLATE, Material.GILDED_BLACKSTONE, Material.RAW_GOLD_BLOCK, Material.BASALT};
-            int n = d.size() == 1 ? 14 : 8;
-            for (int i = 0; i < n; i++) {
-                double a = R.nextDouble() * 6.283, rr = Rr * (0.15 + R.nextDouble() * 0.65);
-                Location pos = d.center.clone().add(Math.cos(a) * rr, 7 + R.nextDouble() * 18, Math.sin(a) * rr);
-                float s = (float) (1.2 + R.nextDouble() * 2.2);
-                floater(d, pos, ms[R.nextInt(ms.length)], s, s * 0.8f, s, Color.fromRGB(255, 190, 30), 0.8);
-            }
-        }
-        if (d.comps.contains(RI)) {
-            Material[] ps = {Material.AMETHYST_BLOCK, Material.OBSIDIAN, Material.PURPUR_BLOCK};
-            for (int i = 0; i < 8; i++) {
-                double a = i * 2 * Math.PI / 8, rr = Rr * (0.2 + R.nextDouble() * 0.5);
-                Location pos = d.center.clone().add(Math.cos(a) * rr, 3 + R.nextDouble() * 12, Math.sin(a) * rr);
-                floater(d, pos, ps[R.nextInt(ps.length)], 4f, 0.6f, 4f, Color.fromRGB(170, 70, 255), 1.0);
-            }
-            for (int i = 0; i < 14; i++) {
-                double a = R.nextDouble() * 6.283, rr = Rr * (0.1 + R.nextDouble() * 0.7);
-                Location pos = d.center.clone().add(Math.cos(a) * rr, 4 + R.nextDouble() * 18, Math.sin(a) * rr);
-                floater(d, pos, R.nextBoolean() ? Material.PURPLE_STAINED_GLASS : Material.GLASS, 0.5f, 1.8f, 0.12f, null, 0.6);
-            }
-        }
-    }
-
-    private static void floater(Domain d, Location pos, Material m, float sx, float sy, float sz, Color glow, double amp) {
-        try {
-            BlockDisplay bd = pos.getWorld().spawn(pos, BlockDisplay.class, e -> {
-                e.setBlock(m.createBlockData());
-                e.setTransformation(new Transformation(new Vector3f(-sx / 2f, -sy / 2f, -sz / 2f),
-                        new AxisAngle4f((float) (R.nextDouble() * 0.8), 1f, 0f, 0.3f), new Vector3f(sx, sy, sz), new AxisAngle4f()));
-                e.setPersistent(false);
-                e.setViewRange(6f);
-                e.setTeleportDuration(2);
-                e.setBrightness(new Display.Brightness(15, 15));
-                if (glow != null) { e.setGlowing(true); e.setGlowColorOverride(glow); }
-            });
-            d.floaters.add(new Domain.Floater(bd, pos.clone(), R.nextDouble() * 6.28, amp, (R.nextDouble() - 0.5) * 0.05));
-        } catch (Throwable t) {
-            DomainSMP.get().getLogger().warning("Display oluşturulamadı: " + t.getMessage());
-        }
-    }
-
-    public static void cleanup(Domain d) {
-        for (Domain.Floater f : d.floaters) if (f.e != null && f.e.isValid()) f.e.remove();
-        d.floaters.clear();
-    }
-
-    private static void updateFloaters(Domain d) {
-        if (d.age % 2 != 0) return;
-        for (Domain.Floater f : d.floaters) {
-            if (f.e == null || !f.e.isValid()) continue;
-            double y = Math.sin(d.age * 0.04 + f.phase) * f.amp;
-            Location nl = f.base.clone().add(0, y, 0);
-            nl.setYaw((float) (f.e.getLocation().getYaw() + f.spin * 40));
-            f.e.teleport(nl);
         }
     }
 
     // ------------------------------------------------------------ ana render
     public static void render(Domain d) {
-        if (d.comps.contains(EX)) execution(d);
-        if (d.comps.contains(RA)) ragnarok(d);
-        if (d.comps.contains(RI)) rift(d);
-        if (d.comps.contains(VO)) voidD(d);
+        lightning(d);
+        if (d.comps.contains(EX)) { execution(d); executionEvents(d); }
+        if (d.comps.contains(RA)) { ragnarok(d); ragnarokEvents(d); }
+        if (d.comps.contains(RI)) { rift(d); riftEvents(d); }
+        if (d.comps.contains(VO)) { voidD(d); voidEvents(d); }
         fusion(d);
         auras(d);
-        updateFloaters(d);
+        props(d);
     }
 
     // ------------------------------------------------------------ EXECUTION: RED FUNERAL
@@ -185,6 +162,7 @@ public final class DomainVisuals {
             Fx.ringTilt(sky, sr * 1.5, 70, t * 0.03, 0.9, 0.2, q -> Fx.dust(q, Fx.GOLD, 2.6f));
             Fx.ringTilt(sky, sr * 1.8, 80, -t * 0.02, -0.5, 0.4, q -> Fx.dust(q, Fx.GOLD, 2f));
         }
+        if (d.cracks.isEmpty() && d.arena != null && d.arena.buildDone && t % 4 == 0) genCracks(d);
         if (t % 4 == 0) {
             double reveal = d.radius * Math.min(1.0, t / 40.0);
             for (int i = (t / 4) % 2; i < d.cracks.size(); i += 2) {
@@ -441,6 +419,248 @@ public final class DomainVisuals {
             }
             if (t % 4 == 0) Fx.part(b.clone().add(0, 1, 0), Particle.END_ROD, 1, 0.5, 0.01);
             if (d.size() == 4 && t % 2 == 0) Fx.column(b, 30, 1.0, q -> Fx.dust(q, ty.color, 2f));
+        }
+    }
+
+    // ============================================================ KUBBE, YILDIRIM, OLAYLAR
+    private static void lightning(Domain d) {
+        if (d.age % 15 != 0 || d.age < 20) return;
+        double a = R.nextDouble() * 6.283, rr = Math.sqrt(R.nextDouble()) * d.radius * 0.9;
+        Location g = gl(d, d.center.clone().add(Math.cos(a) * rr, 0, Math.sin(a) * rr));
+        Location top = d.center.clone().add(Math.cos(a) * rr, 55, Math.sin(a) * rr);
+        List<AbilityType> cl = new ArrayList<>(d.comps);
+        Color col = cl.get(R.nextInt(cl.size())).color;
+        List<Location> pts = new ArrayList<>();
+        Vector step = g.toVector().subtract(top.toVector()).multiply(1.0 / 14);
+        Location cur = top.clone();
+        pts.add(cur.clone());
+        for (int i = 1; i <= 14; i++) {
+            cur.add(step);
+            Location j = cur.clone();
+            if (i < 14) j.add((R.nextDouble() - 0.5) * 4, 0, (R.nextDouble() - 0.5) * 4);
+            pts.add(j);
+        }
+        for (int i = 0; i < pts.size() - 1; i++)
+            Fx.line(pts.get(i), pts.get(i + 1), 0.6, q -> { Fx.part(q, Particle.END_ROD, 1, 0, 0); Fx.dust(q, col, 1.8f); });
+        Fx.flash(g);
+        if (R.nextInt(3) == 0) Fx.snd(g, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 2f, 1.3f);
+    }
+
+    private static Player firstOwner(Domain d) {
+        for (Player p : owners(d)) return p;
+        return null;
+    }
+
+    static List<LivingEntity> enemies(Domain d, int max) {
+        List<LivingEntity> out = new ArrayList<>();
+        for (LivingEntity e : d.center.getWorld().getNearbyLivingEntities(d.center, d.radius)) {
+            if (e instanceof ArmorStand || d.isOwner(e.getUniqueId()) || !d.contains(e.getLocation())) continue;
+            if (e instanceof Player p && p.getGameMode() == GameMode.SPECTATOR) continue;
+            out.add(e);
+        }
+        Collections.shuffle(out, R);
+        return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
+    }
+
+    private static void dmg(Domain d, LivingEntity e, double a) {
+        Player s = firstOwner(d);
+        Abilities.inAbility = true;
+        try { if (s != null) e.damage(a, s); else e.damage(a); }
+        finally { Abilities.inAbility = false; }
+    }
+
+    private static Location spotFor(Domain d, List<LivingEntity> es, int i) {
+        if (i < es.size()) return Util.snapDown(es.get(i).getLocation().add(0, 1, 0));
+        double a = R.nextDouble() * 6.283, rr = Math.sqrt(R.nextDouble()) * d.radius * 0.85;
+        return Util.snapDown(d.center.clone().add(Math.cos(a) * rr, 2, Math.sin(a) * rr));
+    }
+
+    // ---- EXECUTION: kan yağmuru + dev X kesikleri
+    private static void executionEvents(Domain d) {
+        int t = d.age;
+        for (int k = 0; k < 14; k++) {
+            double a = R.nextDouble() * 6.283, rr = Math.sqrt(R.nextDouble()) * d.radius * 0.95;
+            Location top = d.center.clone().add(Math.cos(a) * rr, 8 + R.nextDouble() * 30, Math.sin(a) * rr);
+            Fx.line(top, top.clone().add(0, -2.4, 0), 0.8, q -> Fx.dust(q, Fx.RED, 1.1f));
+        }
+        if (t >= 40 && t % 70 == 0) {
+            List<LivingEntity> es = enemies(d, 3);
+            for (int i = 0; i < Math.max(2, es.size()); i++) slash(d, spotFor(d, es, i));
+        }
+    }
+
+    static void slash(Domain d, Location g) {
+        Vector[] dirs = {new Vector(1, 0, 1).normalize(), new Vector(1, 0, -1).normalize()};
+        Fx.snd(g, Sound.ENTITY_WARDEN_SONIC_CHARGE, 2f, 1.5f);
+        Tasks.repeat(18, i -> {
+            double len = 3 + Math.sin(i * 0.5);
+            for (Vector v : dirs)
+                Fx.line(g.clone().add(v.clone().multiply(-len)), g.clone().add(v.clone().multiply(len)), 0.5, q -> Fx.dust(q, Fx.RED, 1.3f));
+            Fx.ring(g.clone().add(0, 0.1, 0), 4.5, 30, i * 0.2, q -> Fx.dust(q, Fx.DARKRED, 1.3f));
+        }, () -> {
+            Fx.snd(g, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 3f, 0.5f);
+            Fx.snd(g, Sound.ENTITY_GENERIC_EXPLODE, 2f, 1.3f);
+            Fx.flash(g);
+            for (Vector v : dirs) {
+                Location a = g.clone().add(v.clone().multiply(-14)).add(0, 1, 0);
+                Location b = g.clone().add(v.clone().multiply(14)).add(0, 1, 0);
+                Fx.line(a, b, 0.5, q -> {
+                    Fx.dust(q, Fx.RED, 2.4f);
+                    Fx.dust(q, Fx.WHITE, 1.2f);
+                    if (R.nextInt(4) == 0) Fx.part(q, Particle.SWEEP_ATTACK, 1, 0, 0);
+                });
+            }
+            for (LivingEntity e : Util.targets(g, 5, null))
+                if (!d.isOwner(e.getUniqueId())) { dmg(d, e, 8); Util.pushAway(e, g, 1.0, 0.5); }
+        });
+    }
+
+    // ---- RAGNAROK: göktaşı yağmuru
+    private static void ragnarokEvents(Domain d) {
+        if (d.age >= 30 && d.age % 25 == 0) {
+            List<LivingEntity> es = enemies(d, 2);
+            for (int i = 0; i < Math.max(1, es.size()); i++) meteor(d, spotFor(d, es, i));
+        }
+    }
+
+    static void meteor(Domain d, Location tg) {
+        Location start = tg.clone().add((R.nextDouble() - 0.5) * 30, 55, (R.nextDouble() - 0.5) * 30);
+        Vector dirn = tg.toVector().subtract(start.toVector()).normalize();
+        Vector full = tg.toVector().subtract(start.toVector());
+        Fx.snd(tg, Sound.ENTITY_GHAST_SHOOT, 3f, 0.5f);
+        Tasks.repeat(24, i -> {
+            double f = (i + 1) / 24.0;
+            Location pos = start.clone().add(full.clone().multiply(f));
+            Fx.sphere(pos, 1.3, 20, i, q -> Fx.dust(q, Fx.BLK, 2.6f));
+            Fx.sphere(pos, 1.7, 12, -i, q -> Fx.dust(q, Fx.GOLD, 2f));
+            Fx.line(pos, pos.clone().subtract(dirn.clone().multiply(9)), 0.9, q -> Fx.part(q, Particle.FLAME, 1, 0.25, 0.01));
+            Fx.part(pos, Particle.LARGE_SMOKE, 2, 0.3, 0.02);
+            Fx.ring(tg.clone().add(0, 0.1, 0), 4.5 * f, 30, 0, q -> Fx.dust(q, Fx.GOLD, 1.3f));
+        }, () -> {
+            Fx.flash(tg);
+            Fx.snd(tg, Sound.ENTITY_GENERIC_EXPLODE, 3f, 0.7f);
+            Fx.part(tg, Particle.EXPLOSION_EMITTER, 2, 0.8, 0);
+            Fx.part(tg, Particle.FLAME, 40, 1.8, 0.1);
+            Tasks.repeat(6, k -> Fx.ring(tg.clone().add(0, 0.3, 0), (k + 1) * 0.9, 36, 0,
+                    q -> Fx.dust(q, k % 2 == 0 ? Fx.GOLD : Fx.BLK, 2f)), null);
+            for (LivingEntity e : Util.targets(tg, 5, null))
+                if (!d.isOwner(e.getUniqueId())) { dmg(d, e, 6); Util.pushAway(e, tg, 1.0, 0.7); }
+        });
+    }
+
+    // ---- RIFT: boyut ışınları + gerçeklik kayması
+    private static void riftEvents(Domain d) {
+        int t = d.age;
+        if (t >= 40 && t % 45 == 0) {
+            List<LivingEntity> es = enemies(d, 2);
+            for (int i = 0; i < Math.max(1, es.size()); i++) beam(d, spotFor(d, es, i));
+        }
+        if (t >= 100 && t % 160 == 0) displace(d);
+    }
+
+    static void beam(Domain d, Location g) {
+        Location src = sky(d, RI, 54);
+        Tasks.repeat(15, i -> Fx.ring(g.clone().add(0, 0.1, 0), 2.5, 24, i * 0.3, q -> Fx.dust(q, Fx.PURPLE, 1.5f)), () -> {
+            Fx.snd(g, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 2f, 1.6f);
+            Fx.flash(g);
+            Fx.line(src, g, 0.6, q -> {
+                Fx.part(q, Particle.END_ROD, 1, 0.05, 0);
+                Fx.dust(q, Fx.WHITE, 1.8f);
+                if (R.nextInt(3) == 0) Fx.dust(q, Fx.PURPLE, 2.4f);
+            });
+            Tasks.repeat(6, k -> Fx.ring(g.clone().add(0, 0.2, 0), (k + 1) * 0.5, 24, 0, q -> Fx.dust(q, Fx.PURPLE, 1.8f)), null);
+            for (LivingEntity e : Util.targets(g, 2.8, null))
+                if (!d.isOwner(e.getUniqueId())) { dmg(d, e, 4); e.setVelocity(new Vector(0, 0.5, 0)); }
+        });
+    }
+
+    static void displace(Domain d) {
+        for (LivingEntity e : enemies(d, 8)) {
+            Location from = e.getLocation();
+            double a = R.nextDouble() * 6.283, dist = 8 + R.nextDouble() * 8;
+            Location to = from.clone().add(Math.cos(a) * dist, 0, Math.sin(a) * dist);
+            if (!d.contains(to)) continue;
+            to = Util.snapDown(to.add(0, 3, 0));
+            if (!to.getBlock().isPassable() || !to.clone().add(0, 1, 0).getBlock().isPassable()) continue;
+            Fx.part(from.clone().add(0, 1, 0), Particle.PORTAL, 40, 0.6, 0.6);
+            e.teleport(to);
+            Fx.part(to.clone().add(0, 1, 0), Particle.PORTAL, 40, 0.6, 0.6);
+            Fx.flash(to);
+            if (e instanceof Player p) Util.bar(p, "<light_purple>Gerçeklik kırıldı!");
+        }
+        Fx.snd(d.center, Sound.ENTITY_ENDERMAN_TELEPORT, 6f, 0.5f);
+    }
+
+    // ---- VOID: spiral kollar, yerçekimi, kara delik çöküşü
+    private static void voidEvents(Domain d) {
+        int t = d.age;
+        Location c = d.center;
+        if (t % 2 == 0) {
+            for (int arm = 0; arm < 4; arm++)
+                for (int s = 1; s <= 24; s++) {
+                    double r = s * d.radius / 26.0, ang = arm * Math.PI / 2 + t * 0.03 + r * 0.12;
+                    Location p = gl(d, c.clone().add(Math.cos(ang) * r, 0, Math.sin(ang) * r));
+                    Fx.dust(p, s % 2 == 0 ? Fx.BLK : Fx.VIOLET, 2.2f);
+                }
+        }
+        if (t % 4 == 0) {
+            for (LivingEntity e : enemies(d, 60)) {
+                Vector v = c.toVector().subtract(e.getLocation().toVector()).setY(0);
+                double len = v.length();
+                if (len > 4 && len < 24) e.setVelocity(e.getVelocity().add(v.normalize().multiply(0.07)));
+            }
+        }
+        if (t >= 100 && t % 140 == 0) voidCollapse(d, d.center);
+    }
+
+    static void voidCollapse(Domain d, Location c0) {
+        Location c = Util.snapDown(c0.clone().add(0, 2, 0));
+        Fx.snd(c, Sound.ENTITY_WARDEN_SONIC_CHARGE, 6f, 0.5f);
+        Tasks.repeat(16, i -> {
+            Location mid = c.clone().add(0, 3, 0);
+            Fx.sphere(mid, 6 * (1 - i / 16.0) + 0.5, 60, i * 0.3, q -> Fx.dust(q, Fx.BLK, 3f));
+            Fx.ringTilt(mid, 8 * (1 - i / 16.0) + 1, 40, i * 0.4, 0.4, 0.2, q -> Fx.dust(q, Fx.PURPLE, 2.2f));
+            for (LivingEntity e : enemies(d, 60)) {
+                Vector v = c.toVector().subtract(e.getLocation().toVector()).setY(0);
+                double len = v.length();
+                if (len > 2 && len < 26) e.setVelocity(e.getVelocity().add(v.normalize().multiply(0.25)));
+            }
+        }, () -> {
+            Fx.flash(c);
+            Fx.snd(c, Sound.ENTITY_GENERIC_EXPLODE, 6f, 0.5f);
+            Tasks.repeat(10, k -> Fx.ring(c.clone().add(0, 0.4, 0), (k + 1) * 0.8, 50, 0, q -> Fx.dust(q, Fx.PURPLE, 2.4f)), null);
+            Fx.part(c.clone().add(0, 2, 0), Particle.DRAGON_BREATH, 60, 3, 0.05);
+            for (LivingEntity e : Util.targets(c, 8, null))
+                if (!d.isOwner(e.getUniqueId())) { dmg(d, e, 6); Util.pushAway(e, c, 1.2, 0.6); }
+        });
+    }
+
+    /** Domain sahibinin domain içindeki komutu (Shift + sol tık): nişan aldığı yere alan olayı. */
+    static void command(Domain d, Player p, Location aim, AbilityType t) {
+        Fx.snd(aim, Sound.BLOCK_BEACON_ACTIVATE, 3f, 1.6f);
+        switch (t) {
+            case EXECUTION -> {
+                slash(d, aim);
+                for (int k = 0; k < 2; k++) {
+                    double a = k * Math.PI + 0.7;
+                    slash(d, Util.snapDown(aim.clone().add(Math.cos(a) * 6, 2, Math.sin(a) * 6)));
+                }
+            }
+            case RAGNAROK -> {
+                for (int k = 0; k < 3; k++) {
+                    double a = k * 2.09;
+                    meteor(d, Util.snapDown(aim.clone().add(Math.cos(a) * 5, 2, Math.sin(a) * 5)));
+                }
+            }
+            case RIFT -> {
+                beam(d, aim);
+                for (int k = 0; k < 2; k++) {
+                    double a = k * Math.PI + 1.0;
+                    beam(d, Util.snapDown(aim.clone().add(Math.cos(a) * 5, 2, Math.sin(a) * 5)));
+                }
+            }
+            case VOID -> voidCollapse(d, aim);
+            default -> {}
         }
     }
 }

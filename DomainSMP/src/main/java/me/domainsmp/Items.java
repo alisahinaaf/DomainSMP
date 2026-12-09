@@ -1,7 +1,6 @@
 package me.domainsmp;
 
 import net.kyori.adventure.text.Component;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
@@ -13,6 +12,7 @@ import org.bukkit.persistence.PersistentDataType;
 import java.util.ArrayList;
 import java.util.List;
 
+/** Her yetenek için TEK eşya: sağ tık, eğilerek sağ tık, Q (Domain) ve envanterde pasif. */
 public final class Items {
     private Items() {}
     public static NamespacedKey KIND, TYPE;
@@ -22,51 +22,41 @@ public final class Items {
         TYPE = new NamespacedKey(pl, "type");
     }
 
-    private static ItemStack make(Material m, String name, List<String> lore, String kind, AbilityType t) {
-        ItemStack it = new ItemStack(m);
+    public static ItemStack active(AbilityType t) {
+        ItemStack it = new ItemStack(t.active);
         ItemMeta meta = it.getItemMeta();
-        meta.displayName(Util.mm("<!italic>" + name));
-        List<Component> l = new ArrayList<>();
-        for (String s : lore) l.add(Util.mm("<!italic>" + s));
-        meta.lore(l);
+        meta.displayName(Util.mm("<!italic>" + t.tag() + "<bold>" + t.tr));
+        List<String> lore = new ArrayList<>();
+        lore.add("<gray>Sağ tık: " + t.tag() + t.a1 + " <dark_gray>(" + t.cd1 + "sn)");
+        lore.add("<gray>Eğilerek sağ tık: " + t.tag() + t.a2 + " <dark_gray>(" + t.cd2 + "sn)");
+        if (t.hasDomain) {
+            lore.add("<gray>Yere at (Q): " + t.tag() + "Domain Expansion: " + t.domain);
+            lore.add("<dark_gray>Bar dolunca çalışır. 3 sn içinde başka Domain açılırsa çakışır!");
+        }
+        lore.add("<gray>Pasif: " + t.tag() + t.pName + " <gray>- " + passiveDesc(t));
+        lore.add("<dark_gray>Pasif, eşya envanterinde olduğu sürece aktif.");
+        List<Component> comps = new ArrayList<>();
+        for (String s : lore) comps.add(Util.mm("<!italic>" + s));
+        meta.lore(comps);
         meta.setUnbreakable(true);
         meta.setEnchantmentGlintOverride(true);
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-        meta.getPersistentDataContainer().set(KIND, PersistentDataType.STRING, kind);
+        meta.getPersistentDataContainer().set(KIND, PersistentDataType.STRING, "ACTIVE");
         meta.getPersistentDataContainer().set(TYPE, PersistentDataType.STRING, t.name());
         it.setItemMeta(meta);
         return it;
-    }
-
-    public static ItemStack active(AbilityType t) {
-        return make(t.active, t.tag() + "<bold>" + t.tr + " Yeteneği</bold>",
-                List.of("<gray>Sağ tık: " + t.tag() + t.a1,
-                        "<gray>Eğilerek sağ tık: " + t.tag() + t.a2,
-                        "<dark_gray>Bekleme: " + t.cd1 + "sn / " + t.cd2 + "sn"), "ACTIVE", t);
-    }
-
-    public static ItemStack passive(AbilityType t) {
-        return make(t.passive, t.tag() + "<bold>" + t.pName + "</bold> <gray>(Pasif)</gray>",
-                List.of("<gray>Envanterinde bulunduğu sürece aktif.", "<gray>" + passiveDesc(t)), "PASSIVE", t);
-    }
-
-    public static ItemStack ultimate(AbilityType t) {
-        return make(Material.NETHER_STAR, t.tag() + "<bold>Domain Çekirdeği: " + t.domain + "</bold>",
-                List.of("<gray>Bar dolunca <white>yere at (Q)</white> → Domain Expansion",
-                        "<gray>Eşya geri envanterine döner.",
-                        "<dark_gray>3 sn içinde başka Domain açılırsa çakışır!"), "ULTIMATE", t);
     }
 
     private static String passiveDesc(AbilityType t) {
         return switch (t) {
             case EXECUTION -> "Vuruşlar enerji biriktirir; 5 birikimde sonraki yetenek güçlenir.";
             case RAGNAROK -> "10 sn içinde 3 yetenek kullan: sonraki yetenek devleşir.";
-            case RIFT -> "Çevrede uzay bozulur, yakın düşmanlar yavaşlar, düşme hasarı yarıya iner.";
+            case RIFT -> "Yakın düşmanlar yavaşlar, düşme hasarı yarıya iner.";
             case VOID -> "Yakındaki düşmanlar yavaşlar, yetenek sonrası mor aura.";
-            case INFERNO -> "Ateş direnci; her yetenekte alev aurası, 3 kullanımda güçlenme.";
+            case INFERNO -> "Ateş direnci; 3 kullanımda güçlenme.";
             case OBLIVION -> "3 rezonans puanında sonraki yetenek güçlenir.";
-            case PHANTOM -> "Yavaşlatmalara direnç, düşme hasarı azalır, hayalet izi.";
-            case BLOOD_MOON -> "Canın azaldıkça saldırı bonusu artar (sınırlı).";
+            case PHANTOM -> "Yavaşlatmalara direnç, düşme hasarı azalır.";
+            case BLOOD_MOON -> "Canın azaldıkça saldırı bonusu artar.";
         };
     }
 
@@ -85,7 +75,7 @@ public final class Items {
 
     public static boolean hasPassive(Player p, AbilityType t) {
         for (ItemStack it : p.getInventory().getContents())
-            if ("PASSIVE".equals(kind(it)) && typeOf(it) == t) return true;
+            if ("ACTIVE".equals(kind(it)) && typeOf(it) == t) return true;
         return false;
     }
 
@@ -95,22 +85,19 @@ public final class Items {
         if (isKit(p.getItemOnCursor())) p.setItemOnCursor(null);
     }
 
-    private static boolean has(Player p, String kind, AbilityType t) {
-        for (ItemStack it : p.getInventory().getContents())
-            if (kind.equals(kind(it)) && typeOf(it) == t) return true;
-        return false;
-    }
-
-    private static void give(Player p, ItemStack it) {
-        for (ItemStack left : p.getInventory().addItem(it).values())
-            p.getWorld().dropItemNaturally(p.getLocation(), left);
-    }
-
-    /** Eksik kit parçalarını tamamlar. */
+    /** Tek eşyayı garanti eder; eski sürümün pasif/ultimate parçalarını ve fazlalıkları siler. */
     public static void ensureKit(Player p, AbilityType t) {
-        if (!has(p, "ACTIVE", t)) give(p, active(t));
-        if (!has(p, "PASSIVE", t)) give(p, passive(t));
-        if (t.hasDomain && !has(p, "ULTIMATE", t)) give(p, ultimate(t));
+        PlayerInventory inv = p.getInventory();
+        boolean found = false;
+        for (int i = 0; i < inv.getSize(); i++) {
+            ItemStack it = inv.getItem(i);
+            if (!isKit(it)) continue;
+            if (!found && "ACTIVE".equals(kind(it)) && typeOf(it) == t) found = true;
+            else inv.setItem(i, null);
+        }
+        if (!found)
+            for (ItemStack left : inv.addItem(active(t)).values())
+                p.getWorld().dropItemNaturally(p.getLocation(), left);
     }
 
     public static void giveKit(Player p, AbilityType t) {
