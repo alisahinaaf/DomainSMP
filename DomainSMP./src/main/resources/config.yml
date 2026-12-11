@@ -1,0 +1,26 @@
+config-version: 2
+ultimate:
+  charge-per-second: 0.6      # zamanla dolum (~2.5 dk)
+  charge-per-hit: 2.0
+  charge-per-ability: 3.0
+combat:
+  damage-multiplier: 1.8      # tüm yetenek / domain hasarı çarpanı
+  cooldown-multiplier: 1.0    # tüm bekleme sürelerini ölçekler
+particles:
+  density: 0.45               # 1.0 = hepsi, düşürürsen parçacıklar azalır
+  max-size: 2.2               # toz parçacığı en büyük boyutu
+awakening:
+  duration-seconds: 20        # Domain'i olmayan yeteneklerin Uyanış süresi
+domain:
+  cast-seconds: 3.5
+  collision-window-seconds: 3.0
+  collision-max-distance: 150
+  duration:
+    single: 70
+    combined: 80
+    zero: 100
+  radius:
+    single: 52
+    pair: 66
+    triple: 80
+    zero: 100

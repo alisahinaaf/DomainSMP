@@ -1,0 +1,22 @@
+package me.domainsmp;
+
+import net.kyori.adventure.bossbar.BossBar;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+public final class Profile {
+    public final UUID id;
+    public AbilityType type;
+    public double ult;
+    public int stacks;
+    public boolean empowered, passiveOn;
+    public long lastUse, weakenedUntil, overdriveUntil, eclipseUntil, noFallUntil, auraUntil, silencedUntil, awakenUntil;
+    public final Map<String, Long> cd = new HashMap<>();
+    public BossBar bar;
+
+    public Profile(UUID id) { this.id = id; }
+
+    public void addUlt(double v) { ult = Math.max(0, Math.min(100, ult + v)); }
+}
