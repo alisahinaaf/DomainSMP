@@ -1,0 +1,244 @@
+package me.domainsmp;
+
+import org.bukkit.*;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.block.Block;
+import org.bukkit.entity.*;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
+
+import java.util.*;
+
+/** Domain içi oynanış: ruh toplama (İnfaz), sarsıntı halkaları (Yıkım), portallar (Rift), yükselme akımları (Hiçlik). */
+public final class DomainMechanics {
+    private DomainMechanics() {}
+    private static final Random R = new Random();
+
+    static void tick(DomainManager dm, Domain d) {
+        Arena a = d.arena;
+        if (a == null || !a.buildDone) return;
+        if (d.comps.contains(AbilityType.EXECUTION)) souls(d);
+        if (d.comps.contains(AbilityType.RAGNAROK)) quake(d);
+        if (!a.portals.isEmpty()) portals(dm, d);
+        if (!a.lifts.isEmpty()) lifts(d);
+    }
+
+    private static void healPlayer(Player p, double v) {
+        AttributeInstance a = p.getAttribute(Attribute.MAX_HEALTH);
+        double max = a != null ? a.getValue() : 20.0;
+        p.setHealth(Math.min(max, p.getHealth() + v));
+    }
+
+    // ============================================================ İNFAZ: ruh toplama
+    private static void souls(Domain d) {
+        Arena a = d.arena;
+        int t = d.age;
+        if (t % 100 == 40 && d.souls.size() < 4 && !a.soulSpots.isEmpty()) {
+            Location s = a.soulSpots.get(R.nextInt(a.soulSpots.size())).clone().add(0, 0.8, 0);
+            d.souls.add(s);
+            Fx.snd(s, Sound.PARTICLE_SOUL_ESCAPE, 3f, 0.8f);
+            Fx.part(s, Particle.SOUL, 15, 0.4, 0.1);
+            for (UUID id : d.inside) { Player p = Bukkit.getPlayer(id); if (p != null) Util.bar(p, "<red>☠ Bir ruh belirdi! <gray>Topla: sahip güçlenir, düşman iyileşir ama işaretlenir."); }
+        }
+        Iterator<Location> it = d.souls.iterator();
+        while (it.hasNext()) {
+            Location s = it.next();
+            if (t % 3 == 0) {
+                double ang = t * 0.2;
+                Fx.part(s.clone().add(Math.cos(ang) * 0.4, Math.sin(t * 0.1) * 0.2, Math.sin(ang) * 0.4), Particle.SOUL, 1, 0.05, 0);
+                Fx.part(s, Particle.SOUL_FIRE_FLAME, 2, 0.15, 0.01);
+                Fx.dust(s, 2, 0.2, Fx.RED, 1.2f);
+                Fx.column(s, 6, 0.9, q -> Fx.dust(q, Fx.RED, 0.9f));
+            }
+            boolean taken = false;
+            for (UUID id : d.inside) {
+                Player p = Bukkit.getPlayer(id);
+                if (p == null || p.isDead() || p.getWorld() != s.getWorld()) continue;
+                if (p.getLocation().add(0, 1, 0).distanceSquared(s) > 2.9) continue;
+                if (d.isOwner(id)) {
+                    healPlayer(p, 6);
+                    DomainSMP.get().profile(p).empowered = true;
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 160, 1));
+                    Util.bar(p, "<red><bold>Ruh emildi! <gray>Sonraki yeteneğin güçlendi.");
+                } else {
+                    healPlayer(p, 8);
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 160, 0));
+                    Util.bar(p, "<red>Ruh iyileştirdi ama <bold>işaretlendin!");
+                }
+                Fx.snd(s, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 2f, 0.6f);
+                Fx.snd(s, Sound.BLOCK_BEACON_POWER_SELECT, 2f, 1.4f);
+                Fx.part(s, Particle.SOUL, 25, 0.6, 0.15);
+                Fx.ring(s, 1.4, 16, 0, q -> Fx.dust(q, Fx.RED, 1.2f));
+                taken = true;
+                break;
+            }
+            if (taken) it.remove();
+        }
+    }
+
+    // ============================================================ YIKIM: sarsıntı halkaları (zıpla!)
+    private static void quake(Domain d) {
+        int period = 180, phase = d.age % period;
+        if (d.age < 100) return;
+        Location c = d.center;
+        if (phase == 120) {
+            Fx.snd(c, Sound.ENTITY_WARDEN_ROAR, 8f, 0.6f);
+            for (UUID id : d.inside) { Player p = Bukkit.getPlayer(id); if (p != null) Util.bar(p, "<gold><bold>⚠ ZIPLA! <gray>Yer sarsılıyor — sütunlara çık ya da zıpla."); }
+        }
+        if (phase >= 120 && phase < 150 && phase % 6 == 0)
+            Fx.ring(c.clone().add(0, 0.3, 0), 5 + (phase - 120) * 0.5, 36, 0, q -> Fx.dust(DomainVisuals.gl(d, q), Fx.GOLD, 1.5f));
+        if (phase == 150) Fx.snd(c, Sound.ENTITY_GENERIC_EXPLODE, 10f, 0.5f);
+        if (phase < 150) return;
+        double r = (phase - 150 + 1) * 1.8;
+        if (phase % 2 == 0) {
+            Fx.ring(c.clone().add(0, 0.3, 0), r, (int) Math.min(110, r * 3 + 10), 0, q -> {
+                Fx.dust(DomainVisuals.gl(d, q), Fx.GOLD, 1.8f);
+                if (R.nextInt(6) == 0) Fx.part(q, Particle.FLAME, 1, 0.1, 0.02);
+            });
+        }
+        int ringId = d.age / period;
+        for (UUID id : d.inside) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null || p.isDead() || d.isOwner(id) || p.getWorld() != c.getWorld()) continue;
+            if (Integer.valueOf(ringId).equals(d.ringHit.get(id))) continue;
+            Location l = p.getLocation();
+            double dist = Math.hypot(l.getX() - c.getX(), l.getZ() - c.getZ());
+            if (Math.abs(dist - r) < 1.9 && p.isOnGround() && l.getY() < c.getY() + 1.6) {
+                d.ringHit.put(id, ringId);
+                DomainVisuals.dmg(d, p, 7);
+                Util.pushAway(p, c, 0.6, 0.9);
+                Fx.snd(l, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);
+                Fx.part(l.clone().add(0, 0.3, 0), Particle.EXPLOSION, 2, 0.4, 0);
+            }
+        }
+    }
+
+    // ============================================================ RIFT: portallar
+    private static void portals(DomainManager dm, Domain d) {
+        Arena a = d.arena;
+        int t = d.age;
+        long now = System.currentTimeMillis();
+        if (t % 3 == 0) {
+            for (Arena.Portal po : a.portals) {
+                Location c = po.loc.clone().add(0, 1.5, 0);
+                Fx.ringV(c, po.axis, Fx.Y, 1.6, 20, t * 0.08, q -> Fx.dust(q, Fx.PURPLE, 1.1f));
+                Fx.ringV(c, po.axis, Fx.Y, 1.0, 12, -t * 0.1, q -> Fx.dust(q, Fx.WHITE, 0.8f));
+                Fx.part(c, Particle.PORTAL, 5, 0.6, 0.4);
+            }
+        }
+        if (t % 2 != 0) return;
+        for (UUID id : new ArrayList<>(d.inside)) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null || p.isDead() || p.getWorld() != a.w) continue;
+            if (d.portalCd.getOrDefault(id, 0L) > now) continue;
+            Location pc = p.getLocation().add(0, 1, 0);
+            for (Arena.Portal po : a.portals) {
+                if (po.loc.clone().add(0, 1.5, 0).distanceSquared(pc) > 2.3) continue;
+                int dest = po.next(R);
+                if (dest < 0 || dest >= a.portals.size()) break;
+                usePortal(dm, d, p, po, a.portals.get(dest));
+                break;
+            }
+        }
+    }
+
+    private static void usePortal(DomainManager dm, Domain d, Player p, Arena.Portal from, Arena.Portal to) {
+        d.portalCd.put(p.getUniqueId(), System.currentTimeMillis() + 2500);
+        Location exit = to.loc.clone();
+        exit.setYaw(p.getLocation().getYaw());
+        exit.setPitch(p.getLocation().getPitch());
+        Fx.part(from.loc.clone().add(0, 1, 0), Particle.PORTAL, 40, 0.6, 0.6);
+        Fx.snd(from.loc, Sound.ENTITY_ENDERMAN_TELEPORT, 2.5f, 0.8f);
+        dm.teleportTo(p, exit);
+        Fx.part(exit.clone().add(0, 1, 0), Particle.PORTAL, 40, 0.6, 0.6);
+        Fx.flash(exit);
+        Fx.snd(exit, Sound.ENTITY_ENDERMAN_TELEPORT, 2.5f, 1.4f);
+        if (d.isOwner(p.getUniqueId())) {
+            Tasks.repeat(5, k -> Fx.ring(exit.clone().add(0, 0.3, 0), (k + 1) * 0.8, 24, 0, q -> Fx.dust(q, Fx.PURPLE, 1.6f)), null);
+            Fx.snd(exit, Sound.ENTITY_GENERIC_EXPLODE, 2f, 1.3f);
+            for (LivingEntity e : Util.targets(exit, 3.6, p)) {
+                if (d.isOwner(e.getUniqueId())) continue;
+                DomainVisuals.dmg(d, e, 5);
+                Util.pushAway(e, exit, 0.9, 0.5);
+            }
+        }
+    }
+
+    // ============================================================ HİÇLİK: yükselme akımları
+    private static void lifts(Domain d) {
+        int t = d.age;
+        if (t % 2 == 0) {
+            for (Arena.Lift lf : d.arena.lifts) {
+                for (int k = 0; k < 3; k++) {
+                    double a = t * 0.25 + k * 2.09, h = (t * 0.35 + k * 3) % lf.h;
+                    Fx.dust(lf.base.clone().add(Math.cos(a) * 0.9, h, Math.sin(a) * 0.9), Fx.VIOLET, 1.1f);
+                }
+                Fx.part(lf.base.clone().add(0, 0.3, 0), Particle.REVERSE_PORTAL, 2, 0.4, 0.05);
+            }
+        }
+        if (t % 3 != 0) return;
+        for (UUID id : d.inside) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null || p.isDead() || p.getWorld() != d.center.getWorld()) continue;
+            Location l = p.getLocation();
+            for (Arena.Lift lf : d.arena.lifts) {
+                double dx = l.getX() - lf.base.getX(), dz = l.getZ() - lf.base.getZ();
+                if (dx * dx + dz * dz < 2.9 && l.getY() > lf.base.getY() - 1.5 && l.getY() < lf.base.getY() + lf.h) {
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.LEVITATION, 14, 2, true, false, false));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 90, 0, true, false, false));
+                    break;
+                }
+            }
+        }
+    }
+
+    /** Hiçlik sahibinin Domain komutu: bakılan yöne geçici köprü. */
+    static void bridge(Domain d, Player p) {
+        Arena a = d.arena;
+        Location from = p.getLocation().clone();
+        Vector dir = p.getEyeLocation().getDirection();
+        dir.setY(Math.max(-0.15, Math.min(0.15, dir.getY()))).normalize();
+        Vector side = Util.side(dir);
+        List<int[]> placed = new ArrayList<>();
+        Fx.snd(from, Sound.BLOCK_AMETHYST_BLOCK_PLACE, 3f, 0.6f);
+        Tasks.repeat(30, i -> {
+            for (int w = -1; w <= 1; w++) {
+                Location pos = from.clone().add(dir.clone().multiply(i + 1.5)).add(side.clone().multiply(w));
+                Block b = pos.getWorld().getBlockAt(pos.getBlockX(), from.getBlockY() - 1, pos.getBlockZ());
+                if (b.getType().isAir()) {
+                    b.setType(Material.CRYING_OBSIDIAN, false);
+                    placed.add(new int[]{b.getX(), b.getY(), b.getZ()});
+                    a.trackExtra(b.getX(), b.getY(), b.getZ());
+                    Fx.part(b.getLocation().add(0.5, 1, 0.5), Particle.REVERSE_PORTAL, 2, 0.3, 0.05);
+                }
+            }
+            if (i % 5 == 0) Fx.snd(from.clone().add(dir.clone().multiply(i)), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.5f, 0.5f + i * 0.02f);
+        }, () -> Tasks.later(180, () -> {
+            for (int[] c : placed) a.w.getBlockAt(c[0], c[1], c[2]).setType(Material.AIR, false);
+            Fx.snd(from, Sound.BLOCK_GLASS_BREAK, 3f, 0.6f);
+        }));
+    }
+
+    /** Domain sahibinin dramatik girişi. */
+    static void entrance(Domain d, Player p, AbilityType ty) {
+        Color col = ty != null ? ty.color : Fx.WHITE;
+        String tag = ty != null ? ty.tag() : "<white>";
+        Fx.snd(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 6f, 0.7f);
+        Fx.snd(p.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 6f, 0.6f);
+        Util.bar(p, tag + "<bold>Burası senin alanın.");
+        Tasks.repeat(50, i -> {
+            if (!p.isOnline()) return;
+            Location b = p.getLocation();
+            if (i % 2 == 0) Fx.helix(b, Fx.Y, 2 + i * 0.25, 1.2, 3, i * 0.3, 24, q -> Fx.dust(q, col, 1.5f));
+            if (i % 10 == 0) {
+                Tasks.repeat(6, k -> Fx.ring(b.clone().add(0, 0.3, 0), (k + 1) * 1.0, 28, 0, q -> Fx.dust(q, col, 1.6f)), null);
+                Fx.snd(b, Sound.BLOCK_BEACON_POWER_SELECT, 2.5f, 0.6f + i * 0.02f);
+            }
+        }, () -> {
+            Fx.flash(p.getLocation());
+            Fx.snd(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 3f, 0.7f);
+        });
+    }
+}
