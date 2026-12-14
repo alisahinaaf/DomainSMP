@@ -25,6 +25,12 @@ public final class DimensionWorld {
 
     public static final class VoidGen extends ChunkGenerator {
         @Override public Location getFixedSpawnLocation(World w, Random r) { return new Location(w, 0, 200, 0); }
+        public boolean shouldGenerateNoise() { return false; }
+        public boolean shouldGenerateSurface() { return false; }
+        public boolean shouldGenerateCaves() { return false; }
+        public boolean shouldGenerateDecorations() { return false; }
+        public boolean shouldGenerateMobs() { return false; }
+        public boolean shouldGenerateStructures() { return false; }
     }
 
     public static final class Biomes extends BiomeProvider {

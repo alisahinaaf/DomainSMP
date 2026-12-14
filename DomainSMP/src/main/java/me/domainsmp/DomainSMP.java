@@ -24,6 +24,7 @@ public final class DomainSMP extends JavaPlugin {
     private final Map<UUID, Profile> profiles = new HashMap<>();
     public DomainManager domains;
     public Abilities abilities;
+    public Awakened awakened;
     private NamespacedKey keyType, keyUlt;
 
     public static DomainSMP get() { return inst; }
@@ -32,11 +33,14 @@ public final class DomainSMP extends JavaPlugin {
     public void onEnable() {
         inst = this;
         saveDefaultConfig();
+        if (getConfig().getInt("config-version", 1) < 3) { saveResource("config.yml", true); reloadConfig(); }
+        Fx.configure(getConfig());
         Items.init(this);
         keyType = new NamespacedKey(this, "ability_type");
         keyUlt = new NamespacedKey(this, "ult_charge");
         domains = new DomainManager(this);
         abilities = new Abilities(this);
+        awakened = new Awakened(this, abilities);
         getServer().getPluginManager().registerEvents(new Events(this), this);
         DomainCommand cmd = new DomainCommand(this);
         getCommand("domain").setExecutor(cmd);
@@ -47,12 +51,13 @@ public final class DomainSMP extends JavaPlugin {
             int t = 0;
             @Override public void run() { t++; domains.tick(); mainTick(t); }
         }.runTaskTimer(this, 1L, 1L);
-        getLogger().info("Domain SMP aktif!");
+        getLogger().info("Domain SMP v4.0.0 aktif! (/domain preview list)");
     }
 
     @Override
     public void onDisable() {
         if (domains != null) domains.shutdown();
+        if (abilities != null) abilities.restoreAllFlight();
         for (Player p : Bukkit.getOnlinePlayers()) {
             save(p);
             Profile pr = profiles.get(p.getUniqueId());
@@ -87,7 +92,7 @@ public final class DomainSMP extends JavaPlugin {
     }
 
     public void updateBar(Player p, Profile pr) {
-        if (pr.type == null || !pr.type.hasDomain) {
+        if (pr.type == null) {
             if (pr.bar != null) { p.hideBossBar(pr.bar); pr.bar = null; }
             return;
         }
@@ -98,7 +103,7 @@ public final class DomainSMP extends JavaPlugin {
         boolean ready = pr.ult >= 100;
         pr.bar.progress((float) Math.max(0, Math.min(1, pr.ult / 100.0)));
         pr.bar.color(ready ? BossBar.Color.GREEN : BossBar.Color.PURPLE);
-        pr.bar.name(Util.mm(pr.type.tag() + "<bold>" + pr.type.domain + "</bold> "
+        pr.bar.name(Util.mm(pr.type.tag() + "<bold>" + (pr.type.hasDomain ? pr.type.domain : "UYANIŞ") + "</bold> "
                 + (ready ? "<green><bold>HAZIR! <gray>Eşyayı yere at (Q)" : "<gray>" + (int) pr.ult + "%")));
     }
 
@@ -109,14 +114,15 @@ public final class DomainSMP extends JavaPlugin {
         for (Player p : Bukkit.getOnlinePlayers()) {
             Profile pr = profiles.get(p.getUniqueId());
             if (pr == null || pr.type == null || p.isDead()) continue;
-            if (pr.type.hasDomain && !domains.isCasting(p) && !domains.ownsActive(p)) pr.addUlt(rate);
+            if (!domains.isCasting(p) && !domains.ownsActive(p) && pr.awakenUntil < now) pr.addUlt(rate);
             if (t % 4 == 0) passive(p, pr, now);
+            if (pr.passiveOn) Aura.render(p.getLocation(), pr.type, t, (pr.empowered || pr.awakenUntil > now) ? 1 : 0);
             if (t % 5 == 0) {
                 updateBar(p, pr);
                 if (Items.isActive(p.getInventory().getItemInMainHand())) {
                     AbilityType ty = pr.type;
-                    Util.bar(p, ty.tag() + "<bold>" + ty.a1 + "</bold> " + cd(pr, "A1", now)
-                            + " <dark_gray>|</dark_gray> " + ty.tag() + "<bold>" + ty.a2 + "</bold> " + cd(pr, "A2", now)
+                    Util.bar(p, ty.tag() + "<bold>" + an(pr, ty, now, 1) + "</bold> " + cd(pr, "A1", now)
+                            + " <dark_gray>|</dark_gray> " + ty.tag() + "<bold>" + an(pr, ty, now, 2) + "</bold> " + cd2(pr, now)
                             + (pr.empowered ? " <gold>⚡GÜÇLENDİ" : (pr.stacks > 0 ? " <gray>[" + pr.stacks + "]" : "")));
                 }
             }
@@ -124,6 +130,7 @@ public final class DomainSMP extends JavaPlugin {
     }
 
     private String cd(Profile pr, String key, long now) {
+        if (pr.awakenUntil > now && pr.type != null && !pr.type.hasDomain) key = "W" + key.substring(1);
         long u = pr.cd.getOrDefault(key, 0L);
         return u <= now ? "<green>✔</green>" : "<red>" + String.format("%.1f", (u - now) / 1000.0) + "s</red>";
     }
@@ -132,42 +139,35 @@ public final class DomainSMP extends JavaPlugin {
         AbilityType t = pr.type;
         pr.passiveOn = Items.hasPassive(p, t);
         if (!pr.passiveOn) return;
-        org.bukkit.Location l = p.getLocation().add(0, 1, 0);
-        if (pr.empowered)
-            Fx.ring(p.getLocation().add(0, 0.2, 0), 1.3, 16, now / 200.0, q -> Fx.dust(q, t.color, 1.4f));
         switch (t) {
-            case EXECUTION -> Fx.dust(l, 2 + pr.stacks, 0.5, Fx.RED, 1.1f);
-            case RAGNAROK -> Fx.dust(l, 2, 0.5, Fx.GOLD, 1.1f);
             case RIFT -> {
-                Fx.dust(l, 3, 0.6, Fx.PURPLE, 1f);
-                Fx.part(l, Particle.PORTAL, 2, 0.5, 0.2);
                 for (LivingEntity e : Util.targets(p.getLocation(), 4, p))
                     e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 25, 0, true, false, false));
             }
             case VOID -> {
-                Fx.dust(l, 3, 0.5, Fx.BLK, 1.3f);
-                if (now < pr.auraUntil) Fx.trans(l, 6, 0.6, Fx.PURPLE, Fx.BLK, 1.4f);
                 for (LivingEntity e : Util.targets(p.getLocation(), 5, p))
                     e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 25, 0, true, false, false));
             }
-            case INFERNO -> {
-                p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 40, 0, true, false, false));
-                if (now < pr.auraUntil) {
-                    Fx.part(l, Particle.FLAME, 6, 0.5, 0.02);
-                    Fx.part(l, Particle.SOUL_FIRE_FLAME, 3, 0.5, 0.02);
-                }
-            }
-            case OBLIVION -> {
-                if (pr.stacks > 0) Fx.trans(l, 2 * pr.stacks, 0.5, Fx.PURPLE, Fx.BLK, 1.2f);
-            }
+            case INFERNO -> p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 40, 0, true, false, false));
             case PHANTOM -> {
                 PotionEffect pe = p.getPotionEffect(PotionEffectType.SLOWNESS);
                 if (pe != null && pe.getDuration() <= 100 && !domains.insideEnemy(p)) p.removePotionEffect(PotionEffectType.SLOWNESS);
-                Vector vel = p.getVelocity();
-                if (vel.lengthSquared() > 0.01) Fx.part(l, Particle.SOUL, 1, 0.3, 0.01);
-                Fx.dust(l, 1, 0.4, Fx.ICE, 1f);
             }
-            case BLOOD_MOON -> Fx.dust(l, 1 + (int) (abilities.lunarBonus(p) * 16), 0.5, Fx.RED, 1.2f);
+            default -> {}
         }
+    }
+
+    private String an(Profile pr, AbilityType ty, long now, int slot) {
+        if (pr.awakenUntil > now && !ty.hasDomain) return Awakened.skillNames(ty)[slot - 1];
+        return slot == 1 ? ty.a1 : ty.a2;
+    }
+
+    private String cd2(Profile pr, long now) {
+        if (pr.type == AbilityType.RIFT && pr.awakenUntil <= now) {
+            if (pr.riftCharges >= 2) return "<light_purple>2/2</light_purple>";
+            long u = pr.riftCharges <= 0 ? pr.riftRecharge : pr.cd.getOrDefault("A2", 0L);
+            return "<light_purple>" + pr.riftCharges + "/2</light_purple>" + (pr.riftCharges <= 0 && u > now ? " <red>" + String.format("%.1f", (u - now) / 1000.0) + "s</red>" : "");
+        }
+        return cd(pr, "A2", now);
     }
 }

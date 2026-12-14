@@ -1,19 +1,26 @@
-# Ultimate (Domain) barı
+config-version: 3
 ultimate:
-  charge-per-second: 0.9      # zamanla dolum (yaklaşık 110 sn'de dolar)
-  charge-per-hit: 2.5         # her vuruş / yetenek isabeti
-  charge-per-ability: 4.0     # her yetenek kullanımı
-
+  charge-per-second: 0.6
+  charge-per-hit: 2.0
+  charge-per-ability: 3.0
+combat:
+  damage-multiplier: 1.8
+  cooldown-multiplier: 1.0
+particles:
+  density: 0.3                # genel parçacık yoğunluğu (aura bundan etkilenmez)
+  max-size: 1.8
+awakening:
+  duration-seconds: 20
 domain:
-  cast-seconds: 3.5           # Domain açılış animasyonu
-  collision-window-seconds: 3.0   # bu süre içinde açılan domainler çakışır
-  collision-max-distance: 150     # çakışma için maksimum mesafe (blok)
+  cast-seconds: 3.5
+  collision-window-seconds: 3.0
+  collision-max-distance: 150
   duration:
-    single: 30
-    combined: 25
-    zero: 20
+    single: 70
+    combined: 80
+    zero: 100
   radius:
-    single: 38
-    pair: 52
-    triple: 66
-    zero: 84
+    single: 52
+    pair: 66
+    triple: 80
+    zero: 100

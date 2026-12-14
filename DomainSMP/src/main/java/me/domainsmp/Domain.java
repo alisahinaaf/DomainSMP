@@ -13,6 +13,11 @@ public final class Domain {
     public final int duration;
     public final boolean barrier;
     public int age;
+    public boolean preview;
+    public final List<Location> souls = new ArrayList<>();
+    public final List<Location> orbs = new ArrayList<>();
+    public final Map<UUID, Long> portalCd = new HashMap<>();
+    public final Map<UUID, Integer> ringHit = new HashMap<>();
     public int theme, slot;
     public Arena arena;
     public final Map<UUID, Location> returns = new HashMap<>();

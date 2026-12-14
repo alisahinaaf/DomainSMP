@@ -33,6 +33,7 @@ public final class Items {
             lore.add("<gray>Yere at (Q): " + t.tag() + "Domain Expansion: " + t.domain);
             lore.add("<dark_gray>Bar dolunca çalışır. 3 sn içinde başka Domain açılırsa çakışır!");
         }
+        if (!t.hasDomain) lore.add("<gray>Yere at (Q): " + t.tag() + "Uyanış <gray>(" + Awakened.skillNames(t)[0] + " / " + Awakened.skillNames(t)[1] + ")");
         lore.add("<gray>Pasif: " + t.tag() + t.pName + " <gray>- " + passiveDesc(t));
         lore.add("<dark_gray>Pasif, eşya envanterinde olduğu sürece aktif.");
         List<Component> comps = new ArrayList<>();

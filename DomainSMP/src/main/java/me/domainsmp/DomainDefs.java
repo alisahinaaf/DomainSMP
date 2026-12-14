@@ -26,7 +26,15 @@ public final class DomainDefs {
         return comps.stream().map(Enum::name).collect(Collectors.joining("+"));
     }
 
+    public static final String[] ALL = {"EXECUTION", "RAGNAROK", "RIFT", "VOID", "EXECUTION+RAGNAROK", "EXECUTION+RIFT", "EXECUTION+VOID",
+            "RAGNAROK+RIFT", "RAGNAROK+VOID", "RIFT+VOID", "EXECUTION+RAGNAROK+RIFT", "EXECUTION+RAGNAROK+VOID",
+            "EXECUTION+RIFT+VOID", "RAGNAROK+RIFT+VOID", "EXECUTION+RAGNAROK+RIFT+VOID"};
+
     public static Domain create(DomainSMP pl, EnumSet<AbilityType> comps, List<UUID> owners, Location c) {
+        return create(pl, comps, owners, c, 0);
+    }
+
+    public static Domain create(DomainSMP pl, EnumSet<AbilityType> comps, List<UUID> owners, Location c, int durOverride) {
         FileConfiguration cf = pl.getConfig();
         int n = comps.size();
         String key = comps.stream().map(Enum::name).collect(Collectors.joining("+"));
@@ -38,8 +46,8 @@ public final class DomainDefs {
                 AbilityType t = comps.iterator().next();
                 name = t.domain;
                 sub = t.tr + " Domain'i";
-                radius = cf.getDouble("domain.radius.single", 38);
-                secs = cf.getInt("domain.duration.single", 30);
+                radius = cf.getDouble("domain.radius.single", 52);
+                secs = cf.getInt("domain.duration.single", 70);
             }
             case 2 -> {
                 name = switch (key) {
@@ -51,8 +59,8 @@ public final class DomainDefs {
                     default -> "INFINITE NOTHING";
                 };
                 sub = "Birleşik Domain";
-                radius = cf.getDouble("domain.radius.pair", 52);
-                secs = cf.getInt("domain.duration.combined", 25);
+                radius = cf.getDouble("domain.radius.pair", 66);
+                secs = cf.getInt("domain.duration.combined", 80);
             }
             case 3 -> {
                 name = switch (key) {
@@ -62,17 +70,17 @@ public final class DomainDefs {
                     default -> "COLLAPSE OF REALITY";
                 };
                 sub = "Üçlü Birleşik Domain";
-                radius = cf.getDouble("domain.radius.triple", 66);
-                secs = cf.getInt("domain.duration.combined", 25);
+                radius = cf.getDouble("domain.radius.triple", 80);
+                secs = cf.getInt("domain.duration.combined", 80);
             }
             default -> {
                 name = "DOMAIN ZERO";
                 sub = "THE FINAL REALITY";
-                radius = cf.getDouble("domain.radius.zero", 84);
-                secs = cf.getInt("domain.duration.zero", 20);
+                radius = cf.getDouble("domain.radius.zero", 100);
+                secs = cf.getInt("domain.duration.zero", 100);
             }
         }
         boolean barrier = n == 4 || (n >= 2 && comps.contains(AbilityType.RAGNAROK));
-        return new Domain(key, name, sub, comps, owners, c, radius, secs * 20, barrier);
+        return new Domain(key, name, sub, comps, owners, c, radius, (durOverride > 0 ? durOverride : secs * 20), barrier);
     }
 }

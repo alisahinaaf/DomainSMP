@@ -28,8 +28,16 @@ public final class Abilities {
         if (pl.domains.isCasting(p)) return;
         long now = System.currentTimeMillis();
         if (pr.silencedUntil > now) { Util.bar(p, "<dark_purple><bold>Susturuldun! <gray>" + String.format("%.1f", (pr.silencedUntil - now) / 1000.0) + "sn"); return; }
-        String key = slot == 1 ? "A1" : "A2";
+        boolean awakened = !t.hasDomain && pr.awakenUntil > now;
+        String key = (awakened ? "W" : "A") + slot;
         long until = pr.cd.getOrDefault(key, 0L);
+        boolean riftStack = t == AbilityType.RIFT && slot == 2 && !awakened;
+        double cfgCd = pl.getConfig().getDouble("combat.cooldown-multiplier", 1.0);
+        if (riftStack) {
+            long cdMs = (long) (t.cd2 * 1000.0 * pl.domains.cdMult(p) * cfgCd);
+            if (pr.riftCharges < 2 && now >= pr.riftRecharge) { pr.riftCharges++; pr.riftRecharge = pr.riftCharges < 2 ? now + cdMs : 0; }
+            until = pr.riftCharges <= 0 ? pr.riftRecharge : pr.cd.getOrDefault(key, 0L);
+        }
         if (until > now) {
             Util.bar(p, t.tag() + "<bold>" + (slot == 1 ? t.a1 : t.a2) + "</bold> <gray>bekleme: <white>" + String.format("%.1f", (until - now) / 1000.0) + "sn");
             return;
@@ -43,14 +51,23 @@ public final class Abilities {
         double dm = dmgMult(p, pr, t, now) * (emp ? 1.5 : 1.0);
         double sc = pl.domains.areaMult(p) * (emp ? 1.35 : 1.0);
         Ctx cx = new Ctx(dm, sc, emp);
-        double cdSec = (slot == 1 ? t.cd1 : t.cd2) * pl.domains.cdMult(p);
-        pr.cd.put(key, now + (long) (cdSec * 1000));
+        double cdSec = awakened ? (slot == 1 ? 6.0 : 11.0)
+                : (slot == 1 ? t.cd1 : t.cd2) * pl.domains.cdMult(p) * pl.getConfig().getDouble("combat.cooldown-multiplier", 1.0);
+        if (riftStack) {
+            long cdMs2 = (long) (t.cd2 * 1000.0 * pl.domains.cdMult(p) * cfgCd);
+            if (pr.riftCharges == 2) pr.riftRecharge = now + cdMs2;
+            pr.riftCharges--;
+            pr.cd.put(key, now + 1200);
+            Util.bar(p, "<light_purple>Dimensional Break <gray>kalan: <white>" + pr.riftCharges + "/2");
+        } else pr.cd.put(key, now + (long) (cdSec * 1000));
         if (emp) {
             Fx.ring(p.getLocation().add(0, 0.2, 0), 2, 30, 0, q -> Fx.dust(q, t.color, 2f));
             Fx.snd(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.5f, 1.4f);
         }
 
-        switch (t) {
+        Fx.castSfx(p.getLocation(), t, slot);
+        if (awakened) { if (!pl.awakened.cast(p, slot, cx)) pr.cd.remove(key); }
+        else switch (t) {
             case EXECUTION -> { if (slot == 1) bloodChain(p, cx); else guillotine(p, cx); }
             case RAGNAROK -> { if (slot == 1) titanSlam(p, cx); else meteorStrike(p, cx); }
             case RIFT -> { if (slot == 1) spaceCrush(p, cx); else riftBlink(p, cx); }
@@ -99,7 +116,7 @@ public final class Abilities {
         return a != null ? a.getValue() : 20.0;
     }
 
-    private void heal(Player p, double v) { p.setHealth(Math.min(maxHp(p), p.getHealth() + v)); }
+    void heal(Player p, double v) { p.setHealth(Math.min(maxHp(p), p.getHealth() + v)); }
 
     public double lunarBonus(Player p) {
         double low = Math.max(0, 1 - p.getHealth() / maxHp(p));
@@ -115,7 +132,12 @@ public final class Abilities {
         }
     }
 
+    public static double dmgScale() { return DomainSMP.get().getConfig().getDouble("combat.damage-multiplier", 1.8); }
+
     public void hit(Player owner, LivingEntity t, double dmg) {
+        dmg *= dmgScale();
+        Fx.snd(t.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.8f, 0.7f + (float) RND.nextDouble() * 0.4f);
+        Fx.part(t.getLocation().add(0, 1, 0), Particle.CRIT, 6, 0.3, 0.2);
         t.setNoDamageTicks(0);
         inAbility = true;
         try { t.damage(dmg, owner); } finally { inAbility = false; }
@@ -137,7 +159,7 @@ public final class Abilities {
     public void healPlayer(Player p, double v) { heal(p, v); }
 
     // ---------------------------------------------------- yardımcılar
-    private LivingEntity nearestInCone(Player p, double range, double minDot) {
+    LivingEntity nearestInCone(Player p, double range, double minDot) {
         Location eye = p.getEyeLocation();
         Vector look = eye.getDirection();
         LivingEntity best = null;
@@ -152,7 +174,7 @@ public final class Abilities {
         return best;
     }
 
-    private void moveTo(Player p, Location dest, int steps, Runnable after) {
+    void moveTo(Player p, Location dest, int steps, Runnable after) {
         Location from = p.getLocation().clone();
         Tasks.repeat(steps, i -> {
             if (!p.isOnline()) return;
@@ -165,14 +187,15 @@ public final class Abilities {
         }, after);
     }
 
-    private void slashArc(Location c, Vector fwd, double angDeg, double r, Color col) {
+    void slashArc(Location c, Vector fwd, double angDeg, double r, Color col) {
         Vector f = fwd.clone().normalize();
         Vector u = Util.side(f).rotateAroundAxis(f, Math.toRadians(angDeg));
         Fx.arc(c, u, f, r, -1.3, 1.3, 28, q -> { Fx.dust(q, col, 1.9f); Fx.dust(q, Fx.WHITE, 0.9f); });
         Fx.part(c, Particle.SWEEP_ATTACK, 1, 0, 0);
+        Fx.snd(c, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.8f + (float) RND.nextDouble() * 0.5f);
     }
 
-    private Location safe(Location l, Location fallback) {
+    Location safe(Location l, Location fallback) {
         Location t = l.clone();
         for (int i = 0; i < 5; i++) {
             if (t.getBlock().isPassable() && t.clone().add(0, 1, 0).getBlock().isPassable()) {
@@ -185,7 +208,7 @@ public final class Abilities {
         return fallback.clone();
     }
 
-    private Vector flatDir(Player p) {
+    Vector flatDir(Player p) {
         Vector f = p.getLocation().getDirection().setY(0);
         return f.lengthSquared() < 1e-4 ? new Vector(0, 0, 1) : f.normalize();
     }
@@ -200,9 +223,9 @@ public final class Abilities {
         Fx.snd(st, Sound.ENTITY_PLAYER_ATTACK_STRONG, 2f, 0.6f);
         Fx.snd(st, Sound.ENTITY_BLAZE_SHOOT, 1.5f, 0.5f);
         float yaw = st.getYaw();
-        for (int k = 0; k < 4; k++) {
-            Location sp = st.clone().add(dst.toVector().subtract(st.toVector()).multiply(k / 4.0));
-            Tasks.repeat(18, i -> { if (i % 2 == 0) Fx.silhouette(sp, yaw, 1.0, q -> Fx.trans(q, 1, 0, Fx.RED, Fx.BLK, 1.2f)); }, null);
+        for (int k = 0; k < 2; k++) {
+            Location sp = st.clone().add(dst.toVector().subtract(st.toVector()).multiply(k / 2.0));
+            Tasks.repeat(10, i -> { if (i % 2 == 0) Fx.silhouette(sp, yaw, 1.0, q -> Fx.trans(q, 1, 0, Fx.RED, Fx.BLK, 1.2f)); }, null);
         }
         Fx.line(st.clone().add(0, 1, 0), dst.clone().add(0, 1, 0), 0.4, q -> { Fx.dust(q, Fx.RED, 1.8f); Fx.part(q, Particle.CRIT, 1, 0.1, 0.02); });
         Fx.ring(st.clone().add(0, 0.1, 0), 1.6, 30, 0, q -> Fx.dust(q, Fx.RED, 1.7f));
@@ -220,7 +243,6 @@ public final class Abilities {
                 Location c = tgt.getLocation().add(0, tgt.getHeight() / 2, 0);
                 Vector f = p.getLocation().getDirection();
                 slashArc(c, f, k * 47.0, 2.2, Fx.RED);
-                slashArc(c, f, k * 47.0 + 20, 1.6, Fx.DARKRED);
                 Fx.part(c, Particle.CRIT, 25, 0.6, 0.3);
                 double m = (k == 3 && tgt.getHealth() < maxHp(tgt) * 0.35) ? 1.6 : 1.0;
                 hit(p, tgt, (k == 3 ? 5 : 2.6) * cx.dmg() * m);
@@ -264,8 +286,11 @@ public final class Abilities {
             Tasks.repeat(6, k -> {
                 for (Location L : spots) {
                     double top = 26 - k * 6.5;
-                    Fx.arc(L.clone().add(0, top + 2, 0), Fx.X, Fx.Y, 5, 0.3, 2.84, 36, q -> { Fx.dust(q, Fx.RED, 2.4f); Fx.dust(q, Fx.WHITE, 1.2f); });
-                    Fx.column(L.clone().add(0, top, 0), 6, 0.5, q -> Fx.dust(q, Fx.RED, 2f));
+                    Location bc = L.clone().add(0, top + 5, 0);
+                    Fx.arc(bc, Fx.X, Fx.Y, 5, Math.PI + 0.35, 2 * Math.PI - 0.35, 26, q -> Fx.dust(q, Fx.WHITE, 1.4f));
+                    Fx.arc(bc.clone().add(0, 0.8, 0), Fx.X, Fx.Y, 5.4, Math.PI + 0.45, 2 * Math.PI - 0.45, 20, q -> Fx.dust(q, Fx.RED, 1.8f));
+                    Fx.column(bc.clone().add(0, 0.5, 0), 7, 1.0, q -> Fx.dust(q, Fx.DARKRED, 1.2f));
+                    Fx.part(bc.clone().add(0, -5, 0), Particle.ELECTRIC_SPARK, 3, 0.8, 0.1);
                 }
             }, () -> {
                 for (Location L : spots) {
@@ -341,7 +366,7 @@ public final class Abilities {
                 if (dd <= lim && dd > lim - R / 10.0) {
                     Fx.dust(lp, Fx.GOLD, 1.8f);
                     Fx.dust(lp.clone().add(0, 0.3, 0), Fx.BLK, 1.3f);
-                    if (RND.nextInt(6) == 0) Fx.p(w, Particle.BLOCK_MARKER, lp.clone().add(0, 0.5, 0), 1, 0, 0, 0, 0, Material.GOLD_BLOCK.createBlockData());
+                    if (RND.nextInt(8) == 0) Fx.part(lp.clone().add(0, 0.4, 0), Particle.ELECTRIC_SPARK, 2, 0.3, 0.1);
                 }
             }
             Fx.ring(c.clone().add(0, 0.2, 0), lim, 48, 0, q -> Fx.dust(q, Fx.GOLD, 2f));
@@ -715,76 +740,127 @@ public final class Abilities {
         });
     }
 
+    private final Set<UUID> flying = new HashSet<>();
+    private final Map<UUID, Boolean> prevAllow = new HashMap<>();
+
+    public void restoreFlight(Player p) {
+        UUID id = p.getUniqueId();
+        if (!flying.remove(id)) return;
+        boolean prev = prevAllow.getOrDefault(id, false);
+        if (p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR) p.setFlying(false);
+        p.setAllowFlight(prev || p.getGameMode() == GameMode.CREATIVE);
+        p.setFlySpeed(0.1f);
+    }
+
+    public void restoreAllFlight() {
+        for (UUID id : new ArrayList<>(flying)) { Player p = Bukkit.getPlayer(id); if (p != null) restoreFlight(p); }
+    }
+
     private void wings(Player p, int t) {
         Location base = p.getLocation().add(0, 1.3, 0);
         Vector back = flatDir(p).multiply(-1);
         Vector side = Util.side(back);
-        double flap = Math.sin(t * 0.35) * 0.45;
+        double flap = Math.sin(t * 0.3) * 0.45;
         for (int sg = -1; sg <= 1; sg += 2) {
-            for (int f = 0; f < 7; f++) {
-                double ang = 0.25 + f * 0.22 + flap, len = 3.6 - f * 0.28;
-                for (double s = 0.4; s <= len; s += 0.4) {
+            for (int f = 0; f < 5; f++) {
+                double ang = 0.3 + f * 0.28 + flap, len = 4.2 - f * 0.45;
+                for (double s = 0.6; s <= len; s += 0.7) {
                     Location pt = base.clone().add(side.clone().multiply(sg * Math.cos(ang) * s)).add(0, Math.sin(ang) * s * 0.9, 0).add(back.clone().multiply(0.3 + s * 0.12));
-                    Fx.dust(pt, f % 2 == 0 ? Fx.ORANGE : Fx.RED, 1.3f);
-                    if (s > len - 0.5) Fx.part(pt, Particle.FLAME, 1, 0.05, 0.01);
+                    Fx.dust(pt, f % 2 == 0 ? Fx.ORANGE : Fx.RED, 1.1f);
+                    if (s > len - 0.8) Fx.part(pt, Particle.FLAME, 1, 0.04, 0.01);
                 }
             }
         }
     }
 
+    /** Phoenix Ascension: gerçek uçuş, alev kanatları, tüy yağmuru, Shift ile (ya da süre dolunca) dalış bombası. */
     private void phoenix(Player p, Ctx cx) {
-        pl.profile(p).noFallUntil = System.currentTimeMillis() + 9000;
-        p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 70, 1));
-        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 60, 0));
-        Fx.snd(p.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 2f, 0.4f);
-        boolean[] landed = {false};
-        Tasks.repeat(72, i -> {
+        UUID id = p.getUniqueId();
+        Location t0 = p.getLocation().clone();
+        pl.profile(p).noFallUntil = System.currentTimeMillis() + 14000;
+        prevAllow.put(id, p.getAllowFlight());
+        flying.add(id);
+        Fx.snd(t0, Sound.ENTITY_BLAZE_SHOOT, 3f, 0.4f);
+        Fx.snd(t0, Sound.ITEM_FIRECHARGE_USE, 3f, 0.6f);
+        Fx.impactSfx(t0, 0.8f);
+        Fx.flash(t0);
+        Tasks.repeat(6, k -> Fx.ring(t0.clone().add(0, 0.3, 0), (k + 1) * 0.9, 30, 0, q -> Fx.dust(q, Fx.ORANGE, 1.6f)), null);
+        Fx.column(t0, 10, 0.7, q -> Fx.part(q, Particle.FLAME, 1, 0.3, 0.02));
+        for (LivingEntity e : Util.targets(t0, 5 * cx.sc(), p)) { hit(p, e, 5 * cx.dmg()); e.setFireTicks(60); Util.pushAway(e, t0, 1.0, 0.6); }
+        p.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 200, 0));
+        p.setAllowFlight(true);
+        p.setVelocity(new Vector(0, 1.0, 0));
+        boolean[] diving = {false}, landed = {false};
+        int[] dt = {0};
+        Vector[] dv = {new Vector(0, -2, 0)};
+        Tasks.repeat(130, i -> {
             if (!p.isOnline() || landed[0]) return;
             Location l = p.getLocation();
-            if (i < 8) p.setVelocity(new Vector(0, 1.0, 0));
-            else if (i < 50) p.setVelocity(new Vector(0, 0.04 + Math.sin(i * 0.3) * 0.03, 0));
-            else if (i == 50) {
-                p.removePotionEffect(PotionEffectType.SLOW_FALLING);
-                Location aim = Util.aimPoint(p, 40);
-                Vector v = aim.toVector().subtract(l.toVector());
-                if (v.lengthSquared() < 1) v = new Vector(0, -1, 0);
-                p.setVelocity(v.normalize().multiply(2.1));
-                Fx.snd(l, Sound.ENTITY_GHAST_SHOOT, 2f, 0.6f);
-            }
-            if (i < 50) wings(p, i); else Fx.trans(l.clone().add(0, 1, 0), 10, 0.5, Fx.ORANGE, Fx.RED, 1.8f);
-            Fx.ring(l.clone().add(0, 0.2, 0), 1.4, 16, i * 0.3, q -> Fx.dust(q, Fx.RED, 1.3f));
-            if (i >= 10 && i < 48 && i % 8 == 0) {
-                List<LivingEntity> es = Util.targets(l, 22, p);
-                if (!es.isEmpty()) {
-                    LivingEntity e = es.get(RND.nextInt(es.size()));
-                    Location tl = e.getLocation();
-                    Fx.line(l.clone().add(0, 1.5, 0), tl.clone().add(0, 1, 0), 0.5, q -> { Fx.part(q, Particle.FLAME, 1, 0.1, 0.01); Fx.dust(q, Fx.ORANGE, 1.5f); });
-                    Fx.part(tl, Particle.EXPLOSION_EMITTER, 1, 0.3, 0);
-                    Fx.snd(tl, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 1.4f);
-                    hit(p, e, 3.5 * cx.dmg());
-                    e.setFireTicks(50);
+            if (!diving[0]) {
+                if (i == 5) { p.setFlying(true); p.setFlySpeed(0.13f); }
+                wings(p, i);
+                Fx.part(l.clone().add(0, 0.5, 0), Particle.FLAME, 2, 0.4, 0.02);
+                Fx.part(l.clone().add(0, 0.5, 0), Particle.LAVA, 1, 0.3, 0);
+                if (i % 10 == 0) Fx.snd(l, Sound.ENTITY_ENDER_DRAGON_FLAP, 2.5f, 1.1f);
+                if (i > 8 && i % 7 == 0) {
+                    List<LivingEntity> es = Util.targets(l, 26, p);
+                    if (!es.isEmpty()) {
+                        LivingEntity e = es.get(RND.nextInt(es.size()));
+                        Location tl = e.getLocation();
+                        Fx.line(l.clone().add(0, 1.5, 0), tl.clone().add(0, 1, 0), 0.6, q -> { Fx.part(q, Particle.FLAME, 1, 0.1, 0.01); Fx.dust(q, Fx.ORANGE, 1.4f); });
+                        Fx.part(tl, Particle.EXPLOSION_EMITTER, 1, 0.3, 0);
+                        Fx.snd(tl, Sound.ENTITY_GENERIC_EXPLODE, 2f, 1.5f);
+                        hit(p, e, 4 * cx.dmg());
+                        e.setFireTicks(60);
+                    }
                 }
+                if ((i > 20 && p.isSneaking()) || i >= 85) {
+                    diving[0] = true;
+                    restoreFlight(p);
+                    Vector v = Util.aimPoint(p, 50).toVector().subtract(l.toVector());
+                    if (v.lengthSquared() < 4) v = new Vector(0, -1, 0);
+                    dv[0] = v.normalize().multiply(2.1);
+                    Fx.snd(l, Sound.ENTITY_GHAST_SHOOT, 3f, 0.5f);
+                    Fx.snd(l, Sound.ENTITY_ENDER_DRAGON_GROWL, 3f, 1.4f);
+                }
+            } else {
+                dt[0]++;
+                p.setVelocity(dv[0]);
+                Fx.trans(l.clone().add(0, 1, 0), 8, 0.4, Fx.ORANGE, Fx.RED, 1.6f);
+                Fx.part(l.clone().add(0, 1, 0), Particle.FLAME, 6, 0.4, 0.05);
+                if (dt[0] > 3 && (p.isOnGround() || dt[0] > 40)) { landed[0] = true; phoenixLand(p, cx); }
             }
-            if (i > 52 && p.isOnGround()) { landed[0] = true; phoenixLand(p, cx); }
-        }, () -> { if (!landed[0] && p.isOnline()) { landed[0] = true; phoenixLand(p, cx); } });
+        }, () -> { restoreFlight(p); if (!landed[0] && p.isOnline()) { landed[0] = true; phoenixLand(p, cx); } });
     }
 
     private void phoenixLand(Player p, Ctx cx) {
         Location c = p.getLocation().clone();
         p.setFallDistance(0);
         Fx.flash(c);
-        Fx.snd(c, Sound.ENTITY_GENERIC_EXPLODE, 3f, 0.6f);
-        double R = 10 * cx.sc();
+        Fx.impactSfx(c, 1.6f);
+        Fx.snd(c, Sound.ENTITY_DRAGON_FIREBALL_EXPLODE, 5f, 0.6f);
+        double R = 11 * cx.sc();
         Tasks.repeat(10, k -> {
             double r = (k + 1) * R / 10.0;
-            Fx.ring(c.clone().add(0, 0.3, 0), r, 70, 0, q -> Fx.dust(q, k % 2 == 0 ? Fx.RED : Fx.ORANGE, 2.2f));
+            Fx.ring(c.clone().add(0, 0.3, 0), r, 70, 0, q -> Fx.dust(q, k % 2 == 0 ? Fx.RED : Fx.ORANGE, 2f));
             Fx.part(c.clone().add(0, 0.5, 0), Particle.FLAME, 14, r * 0.6, 0.05);
             Fx.part(c.clone().add(0, 0.8, 0), Particle.LARGE_SMOKE, 6, r * 0.6, 0.03);
-            Fx.sphere(c.clone().add(0, 1, 0), r * 0.6, 40, 0, q -> Fx.dust(q, Fx.ORANGE, 2f));
         }, null);
         Fx.part(c.clone().add(0, 1, 0), Particle.LAVA, 60, 3, 0);
         Fx.part(c, Particle.EXPLOSION_EMITTER, 3, 1.5, 0);
-        for (LivingEntity e : Util.targets(c, R * 0.9, p)) { hit(p, e, 10 * cx.dmg()); e.setFireTicks(80); Util.pushAway(e, c, 1.3, 0.6); }
+        for (LivingEntity e : Util.targets(c, R * 0.9, p)) { hit(p, e, 11 * cx.dmg()); e.setFireTicks(100); Util.pushAway(e, c, 1.3, 0.7); }
+        heal(p, 4);
+        p.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 1));
+        Tasks.repeat(80, i -> {
+            if (i % 4 != 0) return;
+            for (int k = 0; k < 8; k++) {
+                double a = RND.nextDouble() * 6.283, rr = Math.sqrt(RND.nextDouble()) * R * 0.6;
+                Location g = c.clone().add(Math.cos(a) * rr, 0, Math.sin(a) * rr);
+                g.setY(Util.groundAt(g.getWorld(), g.getX(), g.getZ(), c.getY()));
+                Fx.part(g, Particle.FLAME, 1, 0.1, 0.01);
+            }
+            if (i % 20 == 0) for (LivingEntity e : Util.targets(c, R * 0.6, p)) { e.setFireTicks(40); hit(p, e, 2 * cx.dmg()); }
+        }, null);
     }
 
     // ====================================================== OBLIVION
@@ -992,12 +1068,11 @@ public final class Abilities {
         Tasks.repeat(44, i -> {
             double f = Math.min(1, i / 38.0);
             Location moon = tg.clone().add(0, 3 + 36 * (1 - f * f), 0);
-            Fx.sphere(moon, R, 120, i * 0.04, q -> Fx.dust(q, Fx.MOON, 4f));
+            Fx.sphere(moon, R, 60, i * 0.04, q -> Fx.dust(q, Fx.MOON, 4f));
             Fx.sphere(moon, R * 0.6, 30, -i * 0.05, q -> Fx.dust(q, Fx.DARKRED, 3f));
             Fx.ringTilt(moon, R * 1.4, 70, i * 0.15, 0.3, 0.2, q -> Fx.dust(q, Fx.BLK, 2.4f));
-            Fx.ringTilt(moon, R * 1.7, 80, -i * 0.12, -0.3, 0.3, q -> Fx.dust(q, Fx.RED, 2f));
             Fx.part(moon, Particle.END_ROD, 6, R, 0.03);
-            for (int k = 0; k < 8; k++) {
+            for (int k = 0; k < 4; k++) {
                 double a = RND.nextDouble() * 6.283, rr = Math.sqrt(RND.nextDouble()) * 10 * cx.sc();
                 Location top = tg.clone().add(Math.cos(a) * rr, 6 + RND.nextDouble() * 20, Math.sin(a) * rr);
                 Fx.line(top, top.clone().add(0, -2.5, 0), 0.8, q -> Fx.dust(q, Fx.RED, 1.1f));

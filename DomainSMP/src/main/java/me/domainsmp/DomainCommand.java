@@ -78,6 +78,15 @@ public final class DomainCommand implements CommandExecutor, TabCompleter {
                 pl.updateBar(p, pr);
                 m(s, p.getName() + " domain barı: " + (int) pr.ult + "%");
             }
+            case "preview" -> {
+                if (!(s instanceof Player pp)) { m(s, "Sadece oyuncu."); return true; }
+                String k = a.length > 1 ? a[1].toLowerCase() : "list";
+                if (k.equals("stop")) { pl.domains.stopPreview(pp); m(s, "Önizleme durduruldu."); }
+                else if (k.equals("all")) { pl.domains.startTour(pp); m(s, "Tüm domainler sırayla gösterilecek (her biri 40 sn, uçabilirsin)."); }
+                else if (k.equals("list")) { for (String key : DomainDefs.ALL) m(s, "/domain preview " + key.toLowerCase().replace('+', '_')); }
+                else if (!pl.domains.startPreview(pp, k, 45)) m(s, "Geçersiz domain. /domain preview list");
+                else m(s, "Önizleme başlıyor (45 sn, uçabilirsin). Durdurmak için /domain preview stop");
+            }
             case "end" -> { pl.domains.forceEndAll(); m(s, "Tüm domainler kapatıldı."); }
             default -> m(s, "Bilinmeyen alt komut.");
         }
@@ -87,7 +96,10 @@ public final class DomainCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender s, Command c, String l, String[] a) {
         List<String> out = new ArrayList<>();
-        if (a.length == 1) out = List.of("set", "give", "charge", "info", "list", "end");
+        if (a.length == 2 && a[0].equalsIgnoreCase("preview")) {
+            out.add("all"); out.add("stop"); out.add("list");
+            for (String k : DomainDefs.ALL) out.add(k.toLowerCase().replace('+', '_'));
+        } else if (a.length == 1) out = List.of("set", "give", "charge", "info", "list", "end", "preview");
         else if (a.length == 2 && !a[0].equalsIgnoreCase("list") && !a[0].equalsIgnoreCase("end"))
             for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
         else if (a.length == 3 && a[0].equalsIgnoreCase("set")) {

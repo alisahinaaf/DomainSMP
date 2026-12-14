@@ -12,8 +12,10 @@ public final class Profile {
     public double ult;
     public int stacks;
     public boolean empowered, passiveOn;
-    public long lastUse, weakenedUntil, overdriveUntil, eclipseUntil, noFallUntil, auraUntil, silencedUntil;
+    public long lastUse, weakenedUntil, overdriveUntil, eclipseUntil, noFallUntil, auraUntil, silencedUntil, awakenUntil;
     public final Map<String, Long> cd = new HashMap<>();
+    public int riftCharges = 2;
+    public long riftRecharge;
     public BossBar bar;
 
     public Profile(UUID id) { this.id = id; }

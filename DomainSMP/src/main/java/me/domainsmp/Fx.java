@@ -20,6 +20,13 @@ public final class Fx {
 
     private static final Set<Particle> BROKEN = new HashSet<>();
     private static final Random RND = new Random();
+    static double density = 0.3;
+    static float maxSize = 1.8f;
+
+    public static void configure(org.bukkit.configuration.file.FileConfiguration c) {
+        density = Math.max(0.05, Math.min(1.0, c.getDouble("particles.density", 0.3)));
+        maxSize = (float) Math.max(0.5, c.getDouble("particles.max-size", 1.8));
+    }
     public static Random rnd() { return RND; }
 
     private static Object defaultData(Particle pt) {
@@ -36,6 +43,15 @@ public final class Fx {
 
     /** Ana parçacık fonksiyonu. Sürüm farklarına karşı korumalı. */
     public static void p(World w, Particle pt, Location l, int count, double dx, double dy, double dz, double speed, Object data) {
+        if (pt != Particle.FLASH && pt != Particle.EXPLOSION_EMITTER) {
+            if (count <= 2) { if (RND.nextDouble() > density) return; }
+            else count = Math.max(1, (int) Math.round(count * density));
+        }
+        pRaw(w, pt, l, count, dx, dy, dz, speed, data);
+    }
+
+    /** Seyreltilmez (aura / önemli göstergeler için). */
+    public static void pRaw(World w, Particle pt, Location l, int count, double dx, double dy, double dz, double speed, Object data) {
         if (w == null || BROKEN.contains(pt)) return;
         try {
             Object d = data != null ? data : defaultData(pt);
@@ -51,21 +67,52 @@ public final class Fx {
     }
 
     public static void dust(Location l, Color c, float size) {
-        p(l.getWorld(), Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(c, size));
+        p(l.getWorld(), Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(c, Math.min(size, maxSize)));
     }
 
     public static void dust(Location l, int n, double spread, Color c, float size) {
-        p(l.getWorld(), Particle.DUST, l, n, spread, spread, spread, 0, new Particle.DustOptions(c, size));
+        p(l.getWorld(), Particle.DUST, l, n, spread, spread, spread, 0, new Particle.DustOptions(c, Math.min(size, maxSize)));
     }
 
     public static void trans(Location l, int n, double spread, Color a, Color b, float size) {
-        p(l.getWorld(), Particle.DUST_COLOR_TRANSITION, l, n, spread, spread, spread, 0, new Particle.DustTransition(a, b, size));
+        p(l.getWorld(), Particle.DUST_COLOR_TRANSITION, l, n, spread, spread, spread, 0, new Particle.DustTransition(a, b, Math.min(size, maxSize)));
     }
 
     public static void flash(Location l) { p(l.getWorld(), Particle.FLASH, l, 1, 0, 0, 0, 0, null); }
 
     public static void snd(Location l, Sound s, float vol, float pitch) {
         l.getWorld().playSound(l, s, SoundCategory.MASTER, vol, pitch);
+    }
+
+    // ---------- aura (seyreltilmez) ----------
+    public static void aura(Location l, Color c, float size) {
+        pRaw(l.getWorld(), Particle.DUST, l, 1, 0, 0, 0, 0, new Particle.DustOptions(c, Math.min(size, 2.0f)));
+    }
+    public static void auraPart(Location l, Particle pt, int n, double spread, double speed) {
+        pRaw(l.getWorld(), pt, l, n, spread, spread, spread, speed, null);
+    }
+    public static void auraRing(Location c, double r, int pts, double rot, Color col, float size) {
+        ring(c, r, pts, rot, q -> aura(q, col, size));
+    }
+
+    // ---------- ses efektleri ----------
+    public static void castSfx(Location l, AbilityType t, int slot) {
+        float pv = slot == 1 ? 1.0f : 0.75f;
+        switch (t) {
+            case EXECUTION -> { snd(l, Sound.ENTITY_WITHER_SHOOT, 1.8f, 0.7f * pv + 0.3f); snd(l, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 2f, 0.6f); }
+            case RAGNAROK -> { snd(l, Sound.ENTITY_IRON_GOLEM_ATTACK, 2.5f, 0.5f); snd(l, Sound.BLOCK_ANVIL_LAND, 1.5f, 0.5f * pv + 0.2f); }
+            case RIFT -> { snd(l, Sound.ENTITY_ENDERMAN_TELEPORT, 2f, 0.7f); snd(l, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 2.5f, 0.6f); }
+            case VOID -> { snd(l, Sound.ENTITY_WARDEN_SONIC_CHARGE, 2f, 0.8f); snd(l, Sound.PARTICLE_SOUL_ESCAPE, 2.5f, 0.5f); }
+            case INFERNO -> { snd(l, Sound.ENTITY_BLAZE_SHOOT, 2.5f, 0.6f); snd(l, Sound.ITEM_FIRECHARGE_USE, 2.5f, 0.7f); }
+            case OBLIVION -> { snd(l, Sound.ENTITY_ILLUSIONER_CAST_SPELL, 2.5f, 0.6f); snd(l, Sound.ENTITY_EVOKER_PREPARE_ATTACK, 2f, 0.8f); }
+            case PHANTOM -> { snd(l, Sound.ENTITY_PHANTOM_SWOOP, 2.5f, 1.2f); snd(l, Sound.ENTITY_VEX_CHARGE, 2f, 1.0f); }
+            case BLOOD_MOON -> { snd(l, Sound.ENTITY_WITHER_AMBIENT, 2.2f, 0.6f); snd(l, Sound.ENTITY_RAVAGER_ROAR, 1.6f, 0.8f); }
+        }
+    }
+
+    public static void impactSfx(Location l, float power) {
+        snd(l, Sound.ENTITY_GENERIC_EXPLODE, 2.5f * power, 0.8f);
+        snd(l, Sound.ITEM_TRIDENT_THUNDER, 2f * power, 1.0f);
     }
 
     // ---------- geometri ----------

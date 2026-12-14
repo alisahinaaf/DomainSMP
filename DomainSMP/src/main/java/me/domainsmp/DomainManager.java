@@ -18,6 +18,8 @@ public final class DomainManager {
     private final List<Domain> clearing = new ArrayList<>();
     private final Map<UUID, Long> blinkCd = new HashMap<>(), cmdCd = new HashMap<>(), padCd = new HashMap<>();
     public boolean internalTp = false;
+    private final Map<UUID, Boolean> prevFlight = new HashMap<>();
+    private final Map<UUID, Deque<String>> tours = new HashMap<>();
     private final NamespacedKey retKey;
     private static final Random R = new Random();
 
@@ -164,6 +166,7 @@ public final class DomainManager {
             DomainVisuals.render(d);
             if (d.age % 5 == 0) effects(d);
             if (d.age % 3 == 0) floor(d);
+            DomainMechanics.tick(this, d);
             if (d.key.equals("RAGNAROK+RIFT+VOID") && d.arena.buildDone && d.age >= 120 && d.age % 20 == 0) shrink(d);
             if (d.age >= d.duration) { end(d); it.remove(); }
         }
@@ -193,7 +196,7 @@ public final class DomainManager {
 
     private void shrink(Domain d) {
         double f = 1 - (double) (d.age - 120) / Math.max(1, d.duration - 120);
-        double r = 8 + 28 * Math.max(0, f);
+        double r = 10 + 38 * Math.max(0, f);
         int n = d.arena.shrink(r);
         if (n > 0) {
             Fx.snd(d.center, Sound.ENTITY_GENERIC_EXPLODE, 5f, 0.5f);
@@ -271,7 +274,7 @@ public final class DomainManager {
     }
 
     // ------------------------------------------------------------ çözümleme: arena kur + yakala + ışınla
-    private void teleportTo(Player p, Location to) {
+    void teleportTo(Player p, Location to) {
         internalTp = true;
         try { p.teleport(to); } finally { internalTp = false; }
         p.setFallDistance(0);
@@ -284,19 +287,8 @@ public final class DomainManager {
         EnumSet<AbilityType> comps = EnumSet.noneOf(AbilityType.class);
         List<UUID> owners = new ArrayList<>();
         for (Player p : cs) { comps.add(pl.profile(p).type); owners.add(p.getUniqueId()); }
-        String key = DomainDefs.keyOf(comps);
-        int theme = DomainDefs.theme(key), slot = DimensionWorld.alloc(theme);
-        Location center = DimensionWorld.center(theme, slot);
-        Domain d = DomainDefs.create(pl, comps, owners, center);
-        d.theme = theme; d.slot = slot;
-        Arena a = new Arena(dim, center.getBlockX(), DimensionWorld.FLOOR_Y, center.getBlockZ());
-        ArenaBuilders.build(a, d);
-        a.launch();
-        a.placeSpawnPads();
-        d.arena = a;
-
         LinkedHashSet<Player> cap = new LinkedHashSet<>(cs);
-        double capR = Math.min(d.radius, 70);
+        double capR = 60;
         for (Player o : pd.origin.getWorld().getPlayers()) {
             if (o.getGameMode() == GameMode.SPECTATOR || o.isDead() || o.getWorld() == dim) continue;
             for (Player c : cs) {
@@ -304,9 +296,30 @@ public final class DomainManager {
                 if (Math.hypot(c.getLocation().getX() - o.getLocation().getX(), c.getLocation().getZ() - o.getLocation().getZ()) <= capR) { cap.add(o); break; }
             }
         }
+        for (Player p : cs) unlock(p);
+        launch(comps, owners, cap, 0, false);
+        for (Player p : cs) pl.profile(p).stacks = 0;
+    }
+
+    private Domain launch(EnumSet<AbilityType> comps, List<UUID> owners, Collection<Player> cap, int durTicks, boolean preview) {
+        World dim = DimensionWorld.get();
+        String key = DomainDefs.keyOf(comps);
+        int theme = DomainDefs.theme(key), slot = DimensionWorld.alloc(theme);
+        Location center = DimensionWorld.center(theme, slot);
+        Domain d = DomainDefs.create(pl, comps, owners, center, durTicks);
+        d.theme = theme;
+        d.slot = slot;
+        d.preview = preview;
+        Arena a = new Arena(dim, center.getBlockX(), DimensionWorld.FLOOR_Y, center.getBlockZ());
+        ArenaBuilders.build(a, d);
+        a.launch();
+        a.placeSpawnPads();
+        d.arena = a;
+
         List<Location> es = new ArrayList<>(a.enemySpots);
         Collections.shuffle(es, R);
         int ei = 0, oi = 0;
+        List<Player> ownerPlayers = new ArrayList<>();
         for (Player p : cap) {
             Location from = p.getLocation().clone();
             Fx.flash(from);
@@ -315,8 +328,11 @@ public final class DomainManager {
             boolean owner = owners.contains(p.getUniqueId());
             Location to;
             if (owner) {
-                to = a.ownerByType.get(pl.profile(p).type);
+                AbilityType ty = pl.profile(p).type;
+                if (ty == null || !comps.contains(ty)) ty = comps.iterator().next();
+                to = a.ownerByType.get(ty);
                 if (to == null) to = a.ownerSpots.get(oi++ % a.ownerSpots.size());
+                ownerPlayers.add(p);
             } else {
                 to = es.isEmpty() ? a.ownerSpots.get(0) : es.get(ei++ % es.size());
             }
@@ -325,16 +341,68 @@ public final class DomainManager {
             to.setPitch(0);
             saveReturn(p, from);
             d.returns.put(p.getUniqueId(), from);
-            unlock(p);
             teleportTo(p, to);
             p.setPlayerTime(18000, false);
             p.setPlayerWeather(WeatherType.CLEAR);
-            p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 140, 4, false, false, false));
+            p.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 50, 4, false, false, false));
+            if (preview) {
+                prevFlight.put(p.getUniqueId(), p.getAllowFlight());
+                p.setAllowFlight(true);
+                p.setFlying(true);
+            }
             d.inside.add(p.getUniqueId());
         }
         active.add(d);
-        for (Player p : cs) pl.profile(p).stacks = 0;
         announce(d, cap);
+        for (Player p : ownerPlayers) {
+            AbilityType ty = pl.profile(p).type;
+            DomainMechanics.entrance(d, p, ty != null && comps.contains(ty) ? ty : comps.iterator().next());
+        }
+        return d;
+    }
+
+    // ------------------------------------------------------------ önizleme / tur
+    private EnumSet<AbilityType> parseKey(String raw) {
+        EnumSet<AbilityType> set = EnumSet.noneOf(AbilityType.class);
+        for (String part : raw.toUpperCase().replace('_', '+').split("\\+")) {
+            AbilityType t = AbilityType.parse(part);
+            if (t == null || !t.hasDomain) return null;
+            set.add(t);
+        }
+        return set.isEmpty() ? null : set;
+    }
+
+    public boolean startPreview(Player p, String raw, int seconds) {
+        World dim = DimensionWorld.get();
+        if (dim == null) return false;
+        EnumSet<AbilityType> comps = parseKey(raw);
+        if (comps == null) return false;
+        if (p.getWorld() == dim) {
+            for (Domain d : active) if (d.preview && d.owners.contains(p.getUniqueId())) d.age = d.duration;
+            Tasks.later(50, () -> { if (p.isOnline() && p.getWorld() != dim) startPreview(p, raw, seconds); });
+            return true;
+        }
+        launch(comps, new ArrayList<>(List.of(p.getUniqueId())), List.of(p), seconds * 20, true);
+        return true;
+    }
+
+    public void startTour(Player p) {
+        tours.put(p.getUniqueId(), new ArrayDeque<>(Arrays.asList(DomainDefs.ALL)));
+        nextTour(p.getUniqueId());
+    }
+
+    private void nextTour(UUID id) {
+        Player p = Bukkit.getPlayer(id);
+        Deque<String> q = tours.get(id);
+        if (p == null || q == null || q.isEmpty()) { tours.remove(id); return; }
+        String k = q.poll();
+        Util.msg(p, "<gray>Önizleme: <white>" + k + " <dark_gray>(" + q.size() + " kaldı)");
+        startPreview(p, k, 40);
+    }
+
+    public void stopPreview(Player p) {
+        tours.remove(p.getUniqueId());
+        for (Domain d : active) if (d.preview && d.owners.contains(p.getUniqueId())) d.age = d.duration;
     }
 
     private void announce(Domain d, Collection<Player> cap) {
@@ -352,9 +420,9 @@ public final class DomainManager {
         for (Player o : cap) {
             o.showTitle(title);
             if (d.size() == 4) Util.bar(o, "<bold><gradient:#ff2a2a:#b04dff>FOUR DOMAINS HAVE BECOME ONE");
-            else Util.bar(o, "<gray>Sol tık: platforma ışınlan  |  Shift+Sol tık: Domain komutu (sahip)");
+            else if (!d.preview) Util.bar(o, "<gray>Sahip: Sol tık = platforma ışınlan  |  Shift+Sol tık = Domain komutu");
         }
-        if (d.size() > 1) Bukkit.broadcast(Util.mm("<dark_gray>[<red>Domain<dark_gray>] " + d.colored(d.name) + " <gray>açıldı!"));
+        if (d.size() > 1 && !d.preview) Bukkit.broadcast(Util.mm("<dark_gray>[<red>Domain<dark_gray>] " + d.colored(d.name) + " <gray>açıldı!"));
         Fx.snd(d.center, Sound.ENTITY_WARDEN_SONIC_BOOM, 10f, 0.6f);
         Fx.snd(d.center, Sound.ENTITY_WITHER_SPAWN, 8f, 0.7f);
         if (d.size() >= 3) Fx.snd(d.center, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 10f, 0.5f);
@@ -393,7 +461,7 @@ public final class DomainManager {
         eff(p, PotionEffectType.FIRE_RESISTANCE, 60, 0);
         if (d.comps.contains(AbilityType.EXECUTION)) { eff(p, PotionEffectType.SPEED, 40, 1); eff(p, PotionEffectType.STRENGTH, 40, 0); }
         if (d.comps.contains(AbilityType.RAGNAROK)) { eff(p, PotionEffectType.STRENGTH, 40, 1); eff(p, PotionEffectType.RESISTANCE, 40, 0); }
-        if (d.comps.contains(AbilityType.RIFT)) { eff(p, PotionEffectType.SPEED, 40, 1); eff(p, PotionEffectType.SLOW_FALLING, 40, 0); }
+        if (d.comps.contains(AbilityType.RIFT)) eff(p, PotionEffectType.SPEED, 40, 1);
         if (d.comps.contains(AbilityType.VOID)) { eff(p, PotionEffectType.RESISTANCE, 40, 0); eff(p, PotionEffectType.HASTE, 40, 1); }
         if (d.size() >= 3) eff(p, PotionEffectType.REGENERATION, 40, 0);
     }
@@ -517,6 +585,11 @@ public final class DomainManager {
         Fx.flash(p.getLocation());
         teleportTo(p, r);
         clearReturn(p);
+        Boolean pf = prevFlight.remove(p.getUniqueId());
+        if (pf != null) {
+            if (p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR) p.setFlying(false);
+            p.setAllowFlight(pf || p.getGameMode() == GameMode.CREATIVE);
+        }
         p.resetPlayerTime();
         p.resetPlayerWeather();
         Fx.ring(r.clone().add(0, 0.2, 0), 2, 30, 0, q -> Fx.dust(q, Fx.WHITE, 1.8f));
@@ -537,6 +610,10 @@ public final class DomainManager {
         DomainVisuals.cleanup(d);
         d.arena.startClear();
         clearing.add(d);
+        if (d.preview && !d.owners.isEmpty()) {
+            UUID oid = d.owners.get(0);
+            if (tours.containsKey(oid)) Tasks.later(60, () -> nextTour(oid));
+        }
     }
 
     public void forceEndAll() {
@@ -570,6 +647,9 @@ public final class DomainManager {
     }
 
     public void onQuit(Player p) {
+        Boolean pf = prevFlight.remove(p.getUniqueId());
+        if (pf != null) { if (p.getGameMode() != GameMode.CREATIVE) p.setFlying(false); p.setAllowFlight(pf); }
+        tours.remove(p.getUniqueId());
         for (Pending pd : pending) if (pd.casters.remove(p.getUniqueId())) unlock(p);
     }
 }

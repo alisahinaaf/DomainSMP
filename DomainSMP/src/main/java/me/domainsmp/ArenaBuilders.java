@@ -4,23 +4,34 @@ import org.bukkit.Material;
 
 import static org.bukkit.Material.*;
 
-/** Her domain için kendine özgü arena yapıları. */
+/** 15 domainin her biri için özgün arazi/yapı tasarımı. */
 public final class ArenaBuilders {
     private ArenaBuilders() {}
     private static final AbilityType EX = AbilityType.EXECUTION, RA = AbilityType.RAGNAROK, RI = AbilityType.RIFT, VO = AbilityType.VOID;
+    private static final Material CHAIN_M = chainMat();
+    private static Material chainMat() {
+        for (String n : new String[]{"IRON_CHAIN", "CHAIN"}) { Material m = Material.matchMaterial(n); if (m != null) return m; }
+        return Material.IRON_BARS;
+    }
     private static final Material[] RAINBOW = {RED_CONCRETE, ORANGE_CONCRETE, YELLOW_CONCRETE, LIME_CONCRETE, CYAN_CONCRETE, BLUE_CONCRETE, PURPLE_CONCRETE};
 
     private static int x(double r, double ang) { return (int) Math.round(Math.cos(ang) * r); }
     private static int z(double r, double ang) { return (int) Math.round(Math.sin(ang) * r); }
+    private static int yh(Arena.Hf f, int i, int j) { return (int) Math.round(f.h(i, j)); }
+    private static Arena.Mf checker(Material p, Material q) { return (i, j) -> ((i + j) & 1) == 0 ? p : q; }
+    private static boolean onRamp(int i, int j, double margin) {
+        double d = Math.hypot(i, j), ang = Math.atan2(j, i), k = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+        return Math.abs(d * Math.sin(ang - k)) < margin;
+    }
 
     public static void build(Arena a, Domain d) {
         switch (d.key) {
-            case "EXECUTION" -> execution(a, 0, 0, 0, 2.1);
-            case "RAGNAROK" -> ragnarok(a, 0, 0, 0, 2.1);
-            case "RIFT" -> rift(a, 0, 0, 0, 1.7, false);
-            case "VOID" -> voidArena(a, 0, 0, 0, 1.5);
+            case "EXECUTION" -> execution(a);
+            case "RAGNAROK" -> ragnarok(a);
+            case "RIFT" -> rift(a, false);
+            case "VOID" -> voidArena(a);
             case "EXECUTION+RAGNAROK" -> bloodApocalypse(a);
-            case "EXECUTION+RIFT" -> fracturedFuneral(a);
+            case "EXECUTION+RIFT" -> { rift(a, true); cathedral(a); }
             case "EXECUTION+VOID" -> bloodVoid(a);
             case "RAGNAROK+RIFT" -> worldFracture(a);
             case "RAGNAROK+VOID" -> singularity(a);
@@ -37,348 +48,545 @@ public final class ArenaBuilders {
         if (a.throne == null) a.throne = a.ownerSpots.get(0);
     }
 
-    // ================================================================ TEMEL ADALAR
-    /** Kızıl mezarlık + infaz sunağı */
-    static void execution(Arena a, int ox, int oy, int oz, double s) {
-        int R = (int) (16 * s);
-        a.disc(ox, oy, oz, R, 2, RED_NETHER_BRICKS, CRACKED_NETHER_BRICKS, NETHER_BRICKS, BLACKSTONE, NETHER_WART_BLOCK);
-        for (int i = 0; i < 6; i++) {
-            double ang = a.rnd.nextDouble() * 6.283, r = R * (0.3 + 0.5 * a.rnd.nextDouble());
-            a.disc(ox + x(r, ang), oy, oz + z(r, ang), 2 + a.rnd.nextInt(2), 1, i % 3 == 0 ? MAGMA_BLOCK : RED_CONCRETE);
+    // ================================================================ 1) İNFAZ: giyotinli idam alanı (kase + teraslar)
+    static void execution(Arena a) {
+        final int R = 50;
+        Arena.Hf th = (i, j) -> {
+            double d = Math.hypot(i, j);
+            if (d < 12) return -8;
+            if (onRamp(i, j, 2.2)) return Math.min(11, -8 + (d - 12) * 0.4);
+            return -8 + 2 * Math.min(9, Math.floor((d - 12) / 5));
+        };
+        a.terrain(0, 0, R, 0, 2, th, checker(RED_NETHER_BRICKS, NETHER_BRICKS), BLACKSTONE);
+        a.hang(0, -9, 0, R * 0.8, 20, BLACKSTONE, BASALT);
+        a.discF(0, -8, 0, 11, 1, (i, j) -> Math.hypot(i, j) > 8 ? RED_CONCRETE : checker(POLISHED_BLACKSTONE_BRICKS, BLACKSTONE).m(i, j));
+        a.disc(0, -7, 0, 7, 1, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
+        a.disc(0, -6, 0, 6, 1, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
+        a.disc(0, -5, 0, 5, 1, POLISHED_BLACKSTONE_BRICKS);
+        // giyotin
+        a.cyl(-4, -4, 0, 1.5, 18, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
+        a.cyl(4, -4, 0, 1.5, 18, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
+        a.line(-5, 14, 0, 5, 14, 0, 3, BLACKSTONE);
+        a.line(-5, 15, 0, 5, 15, 0, 1, POLISHED_BLACKSTONE_BRICKS);
+        for (int bx = -3; bx <= 3; bx++) for (int by = 8; by <= 10; by++) a.block(bx, by, 0, by == 8 ? QUARTZ_BLOCK : IRON_BLOCK);
+        a.column(0, 11, 0, 3, CHAIN_M);
+        a.block(-4, 16, 0, SOUL_LANTERN);
+        a.block(4, 16, 0, SOUL_LANTERN);
+        a.block(0, -4, 0, POLISHED_BLACKSTONE);
+        for (int i = 0; i < 8; i++) { double ang = i * Math.PI / 4 + 0.4; a.column(x(10, ang), -7, z(10, ang), 5, IRON_BARS); a.block(x(10, ang), -2, z(10, ang), SOUL_LANTERN); }
+        for (int i = 0; i < 4; i++) a.brazier(x(8.5, i * Math.PI / 2 + 0.8), -8, z(8.5, i * Math.PI / 2 + 0.8), SOUL_CAMPFIRE);
+        // kuleler
+        for (int k = 0; k < 8; k++) {
+            double ang = (k + 0.5) * Math.PI / 4;
+            int tx = x(44, ang), tz = z(44, ang), by = yh(th, tx, tz);
+            a.wallRing(tx, by + 1, tz, 3, 13, 0, 0, 0, BLACKSTONE, POLISHED_BLACKSTONE_BRICKS);
+            a.disc(tx, by + 14, tz, 4.5, 1, POLISHED_BLACKSTONE_BRICKS);
+            a.wallRing(tx, by + 15, tz, 4, 1, 0, 0, 0, BLACKSTONE_WALL);
+            a.spiral(tx, tz, 5.5, by + 1, by + 14, 3, BLACKSTONE_WALL, POLISHED_BLACKSTONE_BRICKS);
+            a.block(tx, by + 15, tz, SOUL_LANTERN);
+            a.anchor(tx, by + 14, tz);
         }
+        // mezarlık
         for (int ring = 0; ring < 2; ring++) {
-            int n = ring == 0 ? 16 : 9;
-            double rr = R * (ring == 0 ? 0.72 : 0.45);
-            for (int i = 0; i < n; i++) { double ang = i * 2 * Math.PI / n + ring * 0.2; a.tomb(ox + x(rr, ang), oy, oz + z(rr, ang)); }
+            int n = ring == 0 ? 14 : 18;
+            double rr = ring == 0 ? 31 : 40;
+            for (int i = 0; i < n; i++) {
+                double ang = i * 2 * Math.PI / n + 0.2 + ring * 0.1;
+                int tx = x(rr, ang), tz = z(rr, ang);
+                if (onRamp(tx, tz, 3.4)) continue;
+                a.tomb(tx, yh(th, tx, tz), tz);
+            }
         }
+        for (int i = 0; i < 6; i++) { double ang = i * Math.PI / 3 + 0.5; int tx = x(47, ang), tz = z(47, ang); a.deadTree(tx, yh(th, tx, tz), tz, 8, CRIMSON_STEM, SHROOMLIGHT); }
+        for (int k = 0; k < 8; k++) for (int d : new int[]{22, 32, 42}) for (int sg = -1; sg <= 1; sg += 2) {
+            double ang = k * Math.PI / 4;
+            int px = (int) Math.round(Math.cos(ang) * d - Math.sin(ang) * 3.4 * sg), pz = (int) Math.round(Math.sin(ang) * d + Math.cos(ang) * 3.4 * sg);
+            a.lamp(px, yh(th, px, pz), pz, 3, POLISHED_BLACKSTONE_BRICKS, SOUL_LANTERN);
+        }
+        for (int i = 0; i < 10; i++) { int ex = x(36, i * Math.PI / 5 + 0.3), ez = z(36, i * Math.PI / 5 + 0.3); a.enemy(ex, yh(th, ex, ez), ez); }
+        a.owner(EX, 3, -5, 3);
+        a.anchor(0, 16, 0);
+    }
+
+    // ================================================================ 2) YIKIM: yanan dünya ağacı + yıkık kolezyum
+    static void ragnarok(Arena a) {
+        final int R = 48;
+        Arena.Hf th = (i, j) -> { double d = Math.hypot(i, j); return d < 10 ? (10 - d) * 0.4 : (a.noise(i * 0.1, j * 0.1) - 0.5) * 3.0; };
+        a.terrain(0, 0, R, 0, 2, th, checker(BLACKSTONE, POLISHED_BLACKSTONE), BASALT);
+        a.hang(0, -2, 0, R * 0.8, 24, BLACKSTONE, BASALT, DEEPSLATE);
+        for (int k = 0; k < 8; k++) { double ang = k * Math.PI / 4; for (int s = 6; s < R - 2; s++) { int i = x(s, ang), j = z(s, ang); a.block(i, yh(th, i, j), j, GOLD_BLOCK); } }
+        a.taper(0, 1, 0, 6, 3.5, 50, 2.0, BASALT, SMOOTH_BASALT, BLACKSTONE);
+        for (int k = 0; k < 8; k++) { double ang = k * Math.PI / 4 + 0.2; a.line(x(5, ang), 3, z(5, ang), x(20, ang), 0, z(20, ang), 3, BASALT, BLACKSTONE); }
+        a.spiral(0, 0, 7, 1, 50, 3, BLACKSTONE_WALL, POLISHED_BLACKSTONE, BASALT);
+        a.disc(0, 50, 0, 9, 1, GILDED_BLACKSTONE, BLACKSTONE);
+        a.block(0, 51, -4, GOLD_BLOCK); a.block(-1, 51, -4, GOLD_BLOCK); a.block(1, 51, -4, GOLD_BLOCK);
+        a.column(0, 52, -5, 3, GOLD_BLOCK);
+        for (int k = 0; k < 7; k++) {
+            double ang = k * 2 * Math.PI / 7 + 0.3, an = ((ang % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI);
+            int by = (int) Math.round(1 + 17.6 * (an + (k % 3)));
+            if (by > 44) by -= 18;
+            int len = 24 + (k % 3) * 4, ex = x(len, ang), ez = z(len, ang);
+            a.line(x(3, ang), by, z(3, ang), ex, by + 3, ez, 3, BASALT, BLACKSTONE);
+            a.line(x(3, ang), by - 1, z(3, ang), ex, by + 2, ez, 3, BASALT);
+            a.disc(ex, by + 3, ez, 3.5, 1, BASALT, SMOOTH_BASALT);
+            a.rock(ex, by + 8, ez, 4.5, SHROOMLIGHT, RAW_GOLD_BLOCK);
+            a.anchor(ex, by + 3, ez);
+        }
+        for (int i = 0; i < 12; i++) { double ang = i * Math.PI / 6 + 0.15; int px = x(40, ang), pz = z(40, ang), hh = 6 + a.rnd.nextInt(7); a.cyl(px, yh(th, px, pz) + 1, pz, 1.2, hh, BASALT, POLISHED_BASALT); if (i % 2 == 0) a.cyl(px, yh(th, px, pz) + 1 + hh, pz, 2, 1, GOLD_BLOCK); }
+        for (int i = 0; i < 4; i++) { double ang = i * Math.PI / 2 + 0.8; int px = x(24, ang), pz = z(24, ang); a.disc(px, yh(th, px, pz), pz, 3, 1, MAGMA_BLOCK); }
+        for (int i = 0; i < 8; i++) { double ang = i * Math.PI / 4 + 0.4; int px = x(14, ang), pz = z(14, ang); a.brazier(px, yh(th, px, pz), pz, CAMPFIRE); }
+        for (int i = 0; i < 10; i++) { double ang = i * Math.PI / 5 + 0.1; int ex = x(30, ang), ez = z(30, ang); a.enemy(ex, yh(th, ex, ez), ez); }
+        a.owner(RA, 2, 50, 2);
+    }
+
+    // ================================================================ 3) RIFT: aynalı kırık adalar + portallar
+    private static Arena.Mf riftTop(int r) {
+        return (i, j) -> { double d = Math.hypot(i, j) / r; if (d < 0.3) return PURPUR_BLOCK; if (d < 0.8) return ((i + j) & 1) == 0 ? OBSIDIAN : CRYING_OBSIDIAN; return AMETHYST_BLOCK; };
+    }
+    private static Arena.Mf gothTop(int r) {
+        return (i, j) -> { double d = Math.hypot(i, j) / r; if (d < 0.3) return RED_NETHER_BRICKS; if (d < 0.8) return ((i + j) & 1) == 0 ? BLACKSTONE : POLISHED_BLACKSTONE; return NETHER_BRICKS; };
+    }
+
+    private static void shard(Arena a, int x0, int y0, int z0, int r, boolean goth) {
+        a.island(x0, y0, z0, r, r * 2, goth ? gothTop(r) : riftTop(r),
+                goth ? new Material[]{BLACKSTONE, DEEPSLATE, BASALT} : new Material[]{AMETHYST_BLOCK, OBSIDIAN, CRYING_OBSIDIAN});
+        Material crys = goth ? POLISHED_BLACKSTONE_BRICKS : AMETHYST_BLOCK;
+        a.cone(x0 + r / 2, y0 + 1, z0 - r / 3, 1.6, 6, crys);
+        a.cone(x0 - r / 3, y0 + 1, z0 + r / 2, 1.2, 4, crys);
+        a.lamp(x0 - r / 2, y0, z0, 2, crys, goth ? SOUL_LANTERN : SEA_LANTERN);
+        if (goth && r >= 6) { a.tomb(x0 + 2, y0, z0 + 2); a.deadTree(x0 - 2, y0, z0 + 3, 6, CRIMSON_STEM, SHROOMLIGHT); }
+    }
+
+    static void rift(Arena a, boolean goth) {
+        int hubR = 13;
+        shard(a, 0, 0, 0, hubR, goth);
+        a.owner(RI, 0, 0, 3);
+        int hub = a.portal(-2, 0, -(hubR - 4), 0, 0, 4, 6);
         for (int i = 0; i < 6; i++) {
             double ang = i * Math.PI / 3 + 0.3;
-            a.deadTree(ox + x(R * 0.88, ang), oy, oz + z(R * 0.88, ang), 7 + a.rnd.nextInt(4), CRIMSON_STEM, SHROOMLIGHT);
+            a.cyl(x(hubR - 1.5, ang), 1, z(hubR - 1.5, ang), 1, 8, goth ? POLISHED_BLACKSTONE_BRICKS : OBSIDIAN);
+            a.block(x(hubR - 1.5, ang), 9, z(hubR - 1.5, ang), goth ? SOUL_LANTERN : SEA_LANTERN);
         }
-        int p = (int) (2 * s);
-        a.disc(ox, oy + 1, oz, p + 2, 1, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
-        a.disc(ox, oy + 2, oz, p + 1, 1, POLISHED_BLACKSTONE_BRICKS, RED_NETHER_BRICKS);
-        a.disc(ox, oy + 3, oz, p, 1, POLISHED_BLACKSTONE, CRACKED_POLISHED_BLACKSTONE_BRICKS);
-        a.column(ox, oy + 4, oz, 3, POLISHED_BLACKSTONE);
-        a.line(ox - 3, oy + 7, oz, ox + 3, oy + 7, oz, 1, GOLD_BLOCK);
-        a.column(ox, oy + 8, oz, 10, WHITE_CONCRETE);
-        a.block(ox, oy + 18, oz, QUARTZ_BLOCK);
-        for (int k = 0; k < 4; k++) {
-            double ang = Math.PI / 4 + k * Math.PI / 2;
-            int tx = ox + x(R * 0.86, ang), tz = oz + z(R * 0.86, ang);
-            a.cyl(tx, oy + 1, tz, 2, 9, BLACKSTONE, POLISHED_BLACKSTONE_BRICKS);
-            a.disc(tx, oy + 10, tz, 3.2, 1, RED_NETHER_BRICKS);
-            a.block(tx + 3, oy + 11, tz, SHROOMLIGHT); a.block(tx - 3, oy + 11, tz, SHROOMLIGHT);
-            a.block(tx, oy + 11, tz + 3, SHROOMLIGHT); a.block(tx, oy + 11, tz - 3, SHROOMLIGHT);
-            a.anchor(tx, oy + 10, tz);
-            a.pad(ox + x(R * 0.5, k * Math.PI / 2), oy, oz + z(R * 0.5, k * Math.PI / 2));
-        }
-        for (int i = 0; i < 8; i++) a.enemy(ox + x(R * 0.78, i * Math.PI / 4 + 0.2), oy, oz + z(R * 0.78, i * Math.PI / 4 + 0.2));
-        a.owner(EX, ox + 1, oy + 3, oz);
-        a.anchor(ox, oy + 18, oz);
-    }
-
-    /** Yıkık kolezyum + altın taht + yüzen kayalar */
-    static void ragnarok(Arena a, int ox, int oy, int oz, double s) {
-        int R = (int) (16 * s);
-        a.disc(ox, oy, oz, R, 3, BLACKSTONE, POLISHED_BLACKSTONE, GILDED_BLACKSTONE, BASALT, SMOOTH_BASALT);
-        for (int k = 0; k < 8; k++) {
-            double ang = k * Math.PI / 4;
-            a.line(ox, oy, oz, ox + x(R * 0.95, ang), oy, oz + z(R * 0.95, ang), 1, GOLD_BLOCK);
-        }
-        for (int i = 0; i < 10; i++) {
-            double ang = i * 2 * Math.PI / 10;
-            int px = ox + x(R * 0.82, ang), pz = oz + z(R * 0.82, ang), h = 7 + a.rnd.nextInt(8);
-            a.cyl(px, oy + 1, pz, 1.6, h, POLISHED_BASALT, BASALT);
-            a.cyl(px, oy + h + 1, pz, 2.3, 1, GOLD_BLOCK);
-            a.anchor(px, oy + h + 1, pz);
-        }
-        for (int i = 0; i < 4; i++) {
-            double ang = i * Math.PI / 2 + 0.7;
-            a.line(ox + x(R * 0.3, ang), oy + 1, oz + z(R * 0.3, ang), ox + x(R * 0.6, ang + 0.3), oy + 1, oz + z(R * 0.6, ang + 0.3), 2, BASALT);
-        }
-        int p = (int) (2.2 * s);
-        a.disc(ox, oy + 1, oz, p + 3, 1, GILDED_BLACKSTONE, POLISHED_BLACKSTONE_BRICKS);
-        a.disc(ox, oy + 2, oz, p + 1, 1, GILDED_BLACKSTONE, BLACKSTONE);
-        a.disc(ox, oy + 3, oz, p, 1, POLISHED_BLACKSTONE_BRICKS, GOLD_BLOCK);
-        a.disc(ox, oy + 4, oz, Math.max(2, p - 1), 1, GILDED_BLACKSTONE);
-        a.column(ox - 1, oy + 5, oz, 3, GOLD_BLOCK);
-        a.block(ox, oy + 5, oz - 1, GOLD_BLOCK); a.block(ox, oy + 5, oz + 1, GOLD_BLOCK);
-        for (int k = 0; k < 6; k++) {
-            double ang = k * Math.PI / 3 + 0.4;
-            int rx = ox + x(R * 0.55, ang), rz = oz + z(R * 0.55, ang), ry = oy + 14 + a.rnd.nextInt(9), rr = 3 + a.rnd.nextInt(3);
-            a.ball(rx, ry, rz, rr, BLACKSTONE, GILDED_BLACKSTONE, BASALT);
-            a.icone(rx, ry - rr, rz, rr - 1, 6, BLACKSTONE, RAW_GOLD_BLOCK);
-            a.anchor(rx, ry + rr, rz);
-            a.pad(ox + x(R * 0.4, ang), oy, oz + z(R * 0.4, ang));
-        }
-        for (int i = 0; i < 3; i++) a.disc(ox + x(R * 0.7, i * 2.1), oy, oz + z(R * 0.7, i * 2.1), 2, 1, MAGMA_BLOCK);
-        for (int i = 0; i < 8; i++) a.enemy(ox + x(R * 0.68, i * Math.PI / 4 + 0.4), oy, oz + z(R * 0.68, i * Math.PI / 4 + 0.4));
-        a.owner(RA, ox + 1, oy + 4, oz);
-    }
-
-    private static void island(Arena a, int x0, int y0, int z0, int r, boolean grave) {
-        a.disc(x0, y0, z0, r, 2, PURPUR_BLOCK, AMETHYST_BLOCK, END_STONE_BRICKS);
-        a.icone(x0, y0 - 2, z0, r, r * 2 + 3, AMETHYST_BLOCK, OBSIDIAN, CRYING_OBSIDIAN);
-        a.cone(x0 + r / 2, y0 + 1, z0, 1.4, 5, AMETHYST_BLOCK);
-        a.block(x0 - r / 2, y0 + 1, z0, SEA_LANTERN);
-        a.block(x0, y0 + 1, z0 + r / 2, SEA_LANTERN);
-        if (grave && r >= 3) { a.tomb(x0 - 1, y0, z0 - 1); a.deadTree(x0 + 1, y0, z0 + 1, 5, CRIMSON_STEM, SHROOMLIGHT); }
-    }
-
-    /** Yüzen kristal adalar + cam kırıkları */
-    static void rift(Arena a, int ox, int oy, int oz, double s, boolean grave) {
-        int R0 = (int) (6 * s);
-        island(a, ox, oy, oz, R0, grave);
-        a.owner(RI, ox, oy, oz);
         for (int i = 0; i < 8; i++) {
-            double ang = i * Math.PI / 4 + 0.3, rr = (14 + a.rnd.nextInt(6)) * s;
-            int ix = ox + x(rr, ang), iz = oz + z(rr, ang), iy = oy + a.rnd.nextInt(18) - 6, r = (int) (2.5 * s) + a.rnd.nextInt(2);
-            island(a, ix, iy, iz, r, grave);
+            double ang = i * Math.PI / 4 + 0.2;
+            int dist = 32 + (i % 3) * 4, iy = (i % 4) * 5 - 4, r = 6 + (i % 2) * 2;
+            int ix = x(dist, ang), iz = z(dist, ang);
+            shard(a, ix, iy, iz, r, goth);
+            int px = ix + x(r * 0.45, ang), pz = iz + z(r * 0.45, ang);
+            int pi = a.portal(px, iy, pz, ix, iz, 3, 4);
+            a.dest(pi, hub);
+            a.dest(hub, pi);
             a.enemy(ix, iy, iz);
             a.anchor(ix, iy, iz);
-            a.pad(ix + x(r - 1.5, ang + Math.PI), iy, iz + z(r - 1.5, ang + Math.PI));
+            if (i % 4 == 0) a.stepping(x(hubR - 1, ang), 0, z(hubR - 1, ang), x(dist - r + 1, ang), iy, z(dist - r + 1, ang), CRYING_OBSIDIAN);
         }
-        for (int i = 0; i < 10; i++) {
-            double ang = a.rnd.nextDouble() * 6.283, rr = (8 + a.rnd.nextInt(26)) * s;
-            a.pane(ox + x(rr, ang), oy + a.rnd.nextInt(14), oz + z(rr, ang), 8, 10, a.rnd.nextInt(180), i % 2 == 0 ? PURPLE_STAINED_GLASS : BLACK_STAINED_GLASS);
-        }
-    }
-
-    /** Sonsuz boşluk: küçük merkez platform, ince sütunlar, spiral basamak taşları */
-    static void voidArena(Arena a, int ox, int oy, int oz, double s) {
-        a.disc(ox, oy, oz, (int) (5 * s), 1, OBSIDIAN, CRYING_OBSIDIAN, BLACK_CONCRETE);
-        a.ring(ox, oy, oz, (int) (5 * s) + 1, 1, 1, SEA_LANTERN, OBSIDIAN);
-        a.owner(VO, ox, oy, oz);
-        for (int i = 0; i < 10; i++) {
-            double ang = i * 2 * Math.PI / 10 + a.rnd.nextDouble() * 0.4, rr = (14 + a.rnd.nextInt(12)) * s;
-            int px = ox + x(rr, ang), pz = oz + z(rr, ang), top = oy + a.rnd.nextInt(18) - 8;
-            a.cyl(px, top - 16, pz, 1.2, 16, OBSIDIAN, DEEPSLATE);
-            a.disc(px, top, pz, 2.5, 1, SCULK, OBSIDIAN);
-            a.icone(px, top - 17, pz, 1.5, 8, OBSIDIAN);
-            a.enemy(px, top, pz);
-            a.anchor(px, top, pz);
-        }
-        for (int i = 0; i < 24; i++) {
-            double ang = i * 0.55, rr = 7 * s + i * 0.7 * s;
-            a.disc(ox + x(rr, ang), oy + i / 2, oz + z(rr, ang), 1.3, 1, SCULK, DEEPSLATE_TILES);
-            if (i % 4 == 0) a.anchor(ox + x(rr, ang), oy + i / 2, oz + z(rr, ang));
-        }
-        a.shell(ox, oy + 30, oz, 4, BLACK_CONCRETE);
-        a.ring(ox, oy + 30, oz, 8, 1, 1, PURPLE_STAINED_GLASS);
-    }
-
-    // ================================================================ BİRLEŞİK ARENALAR
-    private static void obelisks(Arena a, int n, double rad, int h, Material body, Material light) {
-        for (int i = 0; i < n; i++) {
-            double ang = i * 2 * Math.PI / n;
-            int px = x(rad, ang), pz = z(rad, ang);
-            a.cyl(px, 1, pz, 1.4, h, body);
-            a.cyl(px, h + 1, pz, 1.9, 1, GOLD_BLOCK);
-            a.block(px, h + 2, pz, light);
-            a.anchor(px, h + 1, pz);
+        for (int i = 0; i < 8; i++) {
+            double ang = a.rnd.nextDouble() * 6.283, rr = 20 + a.rnd.nextInt(24);
+            a.pane(x(rr, ang), a.rnd.nextInt(14) - 6, z(rr, ang), 8, 14, a.rnd.nextInt(180), i % 2 == 0 ? PURPLE_STAINED_GLASS : BLACK_STAINED_GLASS);
         }
     }
 
+    private static void cathedral(Arena a) {
+        for (int s = -1; s <= 1; s += 2) {
+            for (int zz = -8; zz <= 8; zz += 4) { a.cyl(s * 6, 1, zz, 1, 9, POLISHED_BLACKSTONE_BRICKS); a.block(s * 6, 10, zz, SOUL_LANTERN); }
+            a.line(s * 6, 10, -8, s * 6, 10, 8, 1, POLISHED_BLACKSTONE_BRICKS);
+        }
+        for (int xx = -7; xx <= 7; xx++) for (int yy = 1; yy <= 14; yy++) {
+            double dd = Math.hypot(xx, yy - 8);
+            a.block(xx, yy, -11, dd <= 3.2 ? RED_STAINED_GLASS : (dd <= 4.2 ? POLISHED_BLACKSTONE_BRICKS : BLACKSTONE));
+        }
+        a.cone(0, 1, 6, 3, 18, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
+    }
+
+    // ================================================================ 4) HİÇLİK: kozmik takımada + kara delik
+    static void voidArena(Arena a) {
+        a.island(0, 0, 0, 11, 8, (i, j) -> { double d = Math.hypot(i, j); if (d < 2.5) return SEA_LANTERN; if ((d >= 4 && d < 5) || (d >= 8 && d < 9)) return CRYING_OBSIDIAN; return OBSIDIAN; }, OBSIDIAN, DEEPSLATE);
+        a.owner(VO, 0, 0, 0);
+        a.shell(0, 16, 0, 6, BLACK_CONCRETE, OBSIDIAN);
+        a.ring(0, 16, 0, 12, 3, 1, CRYING_OBSIDIAN, PURPLE_STAINED_GLASS);
+        a.column(0, 23, 0, 14, PURPLE_STAINED_GLASS);
+        for (int i = 0; i < 8; i++) {
+            double ang = i * Math.PI / 4;
+            int dist = 34 + (i % 2) * 8, iy = (i % 4) * 3 - 3, r = 6 + (i % 3);
+            int ix = x(dist, ang), iz = z(dist, ang);
+            a.island(ix, iy, iz, r, r * 2, checker(POLISHED_BLACKSTONE, OBSIDIAN), DEEPSLATE, COBBLED_DEEPSLATE, OBSIDIAN);
+            a.lamp(ix + x(r * 0.5, ang + 1), iy, iz + z(r * 0.5, ang + 1), 3, OBSIDIAN, SEA_LANTERN);
+            a.enemy(ix, iy, iz);
+            a.anchor(ix, iy, iz);
+            a.bridge(x(9, ang), 0, z(9, ang), x(dist - r * 0.6, ang), iy, z(dist - r * 0.6, ang), 3, BLACKSTONE_WALL, SEA_LANTERN, OBSIDIAN, POLISHED_BLACKSTONE);
+            if (i % 2 == 1) {
+                int my = 22;
+                a.island(x(30, ang), my, z(30, ang), 5, 8, checker(OBSIDIAN, CRYING_OBSIDIAN), OBSIDIAN, DEEPSLATE);
+                a.anchor(x(30, ang), my, z(30, ang));
+                a.lift(x(dist - r * 0.9, ang), iy, z(dist - r * 0.9, ang), my - iy + 3);
+            }
+        }
+    }
+
+    // ================================================================ 5) KANLI KIYAMET: patlayan yanardağ
     static void bloodApocalypse(Arena a) {
-        execution(a, -14, 0, 0, 1.5);
-        ragnarok(a, 14, 0, 0, 1.5);
-        a.cone(0, 1, 0, 4, 12, RED_CONCRETE, RED_NETHER_BRICKS);
-        a.disc(0, 0, 0, 7, 1, GILDED_BLACKSTONE, RED_CONCRETE);
-        obelisks(a, 12, 40, 12, BLACKSTONE, SHROOMLIGHT);
-        for (int i = 0; i < 6; i++) a.pad(x(20, i * Math.PI / 3 + 0.5), 0, z(20, i * Math.PI / 3 + 0.5));
-    }
-
-    static void fracturedFuneral(Arena a) {
-        rift(a, 0, 0, 0, 1.7, true);
-        for (int i = 0; i < 8; i++) a.pane(x(20, i * 0.8), 2 + i, z(20, i * 0.8), 9, 11, i * 25, RED_STAINED_GLASS);
-        for (int i = 0; i < 6; i++) a.icone(x(30, i), 25 + i * 2, z(30, i), 3, 9, CRIMSON_STEM, SHROOMLIGHT);
-    }
-
-    static void bloodVoid(Arena a) {
-        a.ring(0, 0, 0, 36, 18, 2, RED_NETHER_BRICKS, CRACKED_NETHER_BRICKS, BLACKSTONE);
-        for (int i = 0; i < 18; i++) a.tomb(x(29, i * Math.PI / 9), 0, z(29, i * Math.PI / 9));
-        for (int i = 0; i < 6; i++) a.deadTree(x(33, i * Math.PI / 3 + 0.4), 0, z(33, i * Math.PI / 3 + 0.4), 8, CRIMSON_STEM, SHROOMLIGHT);
-        a.line(-20, 0, 0, 20, 0, 0, 3, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
-        a.line(0, 0, -20, 0, 0, 20, 3, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
-        a.disc(0, 0, 0, 5, 1, RED_CONCRETE, OBSIDIAN);
-        a.icone(0, 34, 0, 6, 16, RED_CONCRETE, OBSIDIAN, CRIMSON_STEM);
-        a.owner(EX, 0, 0, 0);
-        a.owner(VO, 2, 0, 2);
-        for (int i = 0; i < 8; i++) { a.enemy(x(28, i * Math.PI / 4), 0, z(28, i * Math.PI / 4)); }
-        for (int i = 0; i < 4; i++) { a.anchor(x(28, i * Math.PI / 2), 0, z(28, i * Math.PI / 2)); a.pad(x(24, i * Math.PI / 2 + 0.8), 0, z(24, i * Math.PI / 2 + 0.8)); }
-    }
-
-    private static void chunk(Arena a, int cx, int cy, int cz, int r) {
-        a.disc(cx, cy, cz, r, 4, STONE, GILDED_BLACKSTONE, DEEPSLATE, RAW_GOLD_BLOCK, BLACKSTONE);
-        a.icone(cx, cy - 4, cz, r, r * 2, DEEPSLATE, COBBLED_DEEPSLATE, BLACKSTONE);
-        for (int i = 0; i < 3; i++) {
-            double ang = a.rnd.nextDouble() * 6.283, rr = a.rnd.nextDouble() * (r - 2);
-            a.cyl(cx + x(rr, ang), cy + 1, cz + z(rr, ang), 1.2, 3 + a.rnd.nextInt(4), BASALT, POLISHED_BASALT);
+        final int R = 56;
+        Arena.Hf th = (i, j) -> {
+            double d = Math.hypot(i, j), n = (a.noise(i * 0.08, j * 0.08) - 0.5) * 3;
+            if (d < 7) return 33;
+            return Math.max(0, 40 * (1 - (d - 7) / (R - 7)) + n);
+        };
+        a.terrain(0, 0, R, 0, 2, th, (i, j) -> Math.hypot(i, j) < 28 ? checker(BLACKSTONE, BASALT).m(i, j) : checker(BLACKSTONE, POLISHED_BLACKSTONE).m(i, j), BASALT);
+        a.hang(0, -1, 0, R * 0.8, 22, BLACKSTONE, BASALT, DEEPSLATE);
+        a.discF(0, 33, 0, 6, 1, (i, j) -> Math.hypot(i, j) < 3.5 ? MAGMA_BLOCK : checker(RED_NETHER_BRICKS, NETHER_BRICKS).m(i, j));
+        for (int k = 0; k < 6; k++) {
+            double ang = k * Math.PI / 3 + 0.5;
+            for (int s = 10; s < R - 2; s++) { int i = x(s, ang), j = z(s, ang); a.block(i, yh(th, i, j), j, RED_CONCRETE); a.block(i + 1, yh(th, i + 1, j), j, RED_CONCRETE); }
         }
-        a.anchor(cx, cy, cz);
+        // spiral yol
+        int steps = 1400;
+        for (int s = 0; s <= steps; s++) {
+            double t = s / (double) steps, rr = 54 - 44 * t, ang = t * 3.2 * 2 * Math.PI;
+            int cxr = x(rr, ang), czr = z(rr, ang), y = yh(th, cxr, czr);
+            for (int q = -1; q <= 1; q++) {
+                int i = x(rr + q, ang), j = z(rr + q, ang);
+                a.set(i, y, j, POLISHED_BLACKSTONE_BRICKS, 1);
+                a.set(i, y - 1, j, BLACKSTONE, 1);
+            }
+            if (s % 45 == 0) a.lamp(x(rr + 3, ang), y, z(rr + 3, ang), 2, BLACKSTONE_WALL, SOUL_LANTERN);
+        }
+        for (int i = 0; i < 14; i++) { double ang = i * Math.PI / 7 + 0.1; int px = x(53, ang), pz = z(53, ang); a.cyl(px, yh(th, px, pz) + 1, pz, 1.3, 6 + a.rnd.nextInt(5), BASALT, POLISHED_BASALT); }
+        for (int i = 0; i < 8; i++) { double ang = a.rnd.nextDouble() * 6.283, rr = 30 + a.rnd.nextInt(36); a.rock(x(rr, ang), 18 + a.rnd.nextInt(30), z(rr, ang), 2 + a.rnd.nextInt(3), BASALT, BLACKSTONE); }
+        for (int i = 0; i < 4; i++) { double ang = i * Math.PI / 2; int rx = x(9, ang), rz = z(9, ang); a.anchor(rx, yh(th, rx, rz), rz); }
+        for (int i = 0; i < 10; i++) { double ang = i * Math.PI / 5; int ex = x(50, ang), ez = z(50, ang); a.enemy(ex, yh(th, ex, ez), ez); }
+        int ty = yh(th, -9, 0);
+        a.block(-12, ty + 1, 0, GOLD_BLOCK); a.block(-12, ty + 1, 1, GOLD_BLOCK); a.block(-12, ty + 1, -1, GOLD_BLOCK);
+        a.column(-13, ty + 1, 0, 4, GOLD_BLOCK);
+        a.owner(EX, -9, ty, 0);
+        a.owner(RA, -9, ty, 3);
+    }
+
+    // ================================================================ 7) KAN ÇUKURU: arena tribünleri + dipsiz çukur
+    static void bloodVoid(Arena a) {
+        for (int t = 0; t < 8; t++) a.ring(0, t, 0, 29 + t * 3, 3.4, 2, t % 2 == 0 ? RED_NETHER_BRICKS : NETHER_BRICKS, BLACKSTONE);
+        a.hang(0, -2, 0, 40, 22, BLACKSTONE, BASALT);
+        a.taper(0, -44, 0, 5, 3, 48, 0, BLACKSTONE, POLISHED_BLACKSTONE);
+        a.disc(0, 3, 0, 7, 1, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
+        a.block(0, 4, 0, POLISHED_BLACKSTONE);
+        a.cyl(-5, 4, 0, 1, 9, BLACKSTONE); a.cyl(5, 4, 0, 1, 9, BLACKSTONE);
+        a.line(-5, 13, 0, 5, 13, 0, 1, POLISHED_BLACKSTONE_BRICKS);
+        for (int i = 0; i < 4; i++) {
+            double ang = i * Math.PI / 2 + Math.PI / 4;
+            a.bridge(x(26, ang), 0, z(26, ang), x(6, ang), 3, z(6, ang), 3, BLACKSTONE_WALL, SOUL_LANTERN, BONE_BLOCK);
+            double a2 = ang + Math.PI / 4;
+            a.island(x(21, a2), 22, z(21, a2), 5, 8, checker(POLISHED_BLACKSTONE, BLACKSTONE), BLACKSTONE, BASALT);
+            a.anchor(x(21, a2), 22, z(21, a2));
+            a.lift(x(26, a2), 0, z(26, a2), 26);
+        }
+        for (int i = 0; i < 28; i++) { double ang = i * Math.PI / 14; a.column(x(26, ang), 1, z(26, ang), 2, IRON_BARS); }
+        for (int i = 0; i < 14; i++) { double ang = i * 2 * Math.PI / 14 + 0.2; a.tomb(x(38, ang), 3, z(38, ang)); }
+        for (int i = 0; i < 6; i++) a.deadTree(x(47, i * Math.PI / 3), 7, z(47, i * Math.PI / 3), 8, CRIMSON_STEM, SHROOMLIGHT);
+        for (int i = 0; i < 10; i++) { double ang = i * Math.PI / 5 + 0.15; a.enemy(x(40, ang), 3, z(40, ang)); }
+        a.owner(EX, 2, 3, 0);
+        a.owner(VO, -2, 3, 0);
+    }
+
+    // ================================================================ 8) DÜNYA PARÇALANMASI: katmanlı gezegen parçaları
+    private static void planetChunk(Arena a, int x0, int y0, int z0, int r) {
+        a.islandL(x0, y0, z0, r, r * 2,
+                (i, j) -> (Math.floorMod(i, 6) == 0 && Math.floorMod(j, 6) == 0) ? GILDED_BLACKSTONE : (((i + j) & 1) == 0 ? BLACKSTONE : POLISHED_BLACKSTONE),
+                p -> p < 20 ? DEEPSLATE : (p < 45 ? COBBLED_DEEPSLATE : (p < 72 ? MAGMA_BLOCK : OBSIDIAN)));
+        for (int i = 0; i < 3; i++) {
+            double ang = a.rnd.nextDouble() * 6.283, rr = a.rnd.nextDouble() * (r - 3);
+            a.cyl(x0 + x(rr, ang), y0 + 1, z0 + z(rr, ang), 1.2, 3 + a.rnd.nextInt(5), BASALT, POLISHED_BASALT);
+        }
     }
 
     static void worldFracture(Arena a) {
-        chunk(a, 0, 0, 0, 11);
-        a.owner(RA, 2, 0, 0);
-        a.owner(RI, -2, 0, 0);
-        for (int i = 0; i < 8; i++) {
-            double ang = i * Math.PI / 4 + 0.2, rr = 24 + a.rnd.nextInt(10);
-            int px = x(rr, ang), pz = z(rr, ang), py = a.rnd.nextInt(16) - 5;
-            chunk(a, px, py, pz, 5 + a.rnd.nextInt(3));
-            a.enemy(px, py, pz);
-            a.pad(x(rr * 0.4, ang), 0, z(rr * 0.4, ang));
+        planetChunk(a, 0, 0, 0, 17);
+        a.taper(0, 1, 0, 5, 3.5, 18, 1.5, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
+        a.spiral(0, 0, 7, 1, 19, 3, BLACKSTONE_WALL, POLISHED_BLACKSTONE_BRICKS);
+        a.disc(0, 19, 0, 4.5, 1, GILDED_BLACKSTONE, POLISHED_BLACKSTONE_BRICKS);
+        a.owner(RA, 1, 19, 0);
+        a.owner(RI, -1, 19, 1);
+        int hub = a.portal(-2, 0, -12, 0, 0, 4, 6);
+        for (int i = 0; i < 7; i++) {
+            double ang = i * 2 * Math.PI / 7 + 0.3;
+            int dist = 42 + (i % 3) * 4, iy = (i % 4) * 6 - 6, r = 8 + (i % 3) * 2;
+            int px = x(dist, ang), pz = z(dist, ang);
+            planetChunk(a, px, iy, pz, r);
+            int pp = a.portal(px + x(r * 0.45, ang), iy, pz + z(r * 0.45, ang), px, pz, 3, 4);
+            a.dest(pp, hub);
+            a.dest(hub, pp);
+            a.enemy(px, iy, pz);
+            a.anchor(px, iy, pz);
         }
-        for (int i = 0; i < 12; i++) a.pane(x(18 + a.rnd.nextInt(24), i), a.rnd.nextInt(16), z(18 + a.rnd.nextInt(24), i), 8, 10, a.rnd.nextInt(180), PURPLE_STAINED_GLASS);
+        for (int i = 0; i < 24; i++) { double ang = a.rnd.nextDouble() * 6.283, rr = 22 + a.rnd.nextInt(50); a.rock(x(rr, ang), a.rnd.nextInt(40) - 12, z(rr, ang), 1 + a.rnd.nextInt(3), BASALT, DEEPSLATE, BLACKSTONE); }
+        for (int i = 0; i < 8; i++) a.pane(x(30 + i * 3, i), 2 + i, z(30 + i * 3, i), 8, 12, i * 23, PURPLE_STAINED_GLASS);
+    }
+
+    // ================================================================ 9) TEKİLLİK: kara deliğe akan huni
+    private static void arcRing(Arena a, int y, int r, int wd, double st, double en, Material... ms) {
+        if (en > 360) { a.ringSector(0, y, 0, r, wd, 2, st, 360, ms); a.ringSector(0, y, 0, r, wd, 2, 0, en - 360, ms); }
+        else a.ringSector(0, y, 0, r, wd, 2, st, en, ms);
     }
 
     static void singularity(Arena a) {
-        for (int i = 0; i < 4; i++) {
-            int r = 12 + i * 8;
-            a.ring(0, 0, 0, r, 3, 1, i % 2 == 0 ? BLACK_CONCRETE : GOLD_BLOCK, OBSIDIAN);
-            for (int k = 0; k < 4; k++) a.anchor(x(r - 1, k * Math.PI / 2 + i), 0, z(r - 1, k * Math.PI / 2 + i));
-            for (int k = 0; k < 3; k++) a.enemy(x(r - 1, k * 2.09 + i), 0, z(r - 1, k * 2.09 + i));
+        int[] rad = {46, 37, 28, 19, 10}, hts = {8, 6, 4, 2, 0};
+        for (int i = 0; i < 5; i++) {
+            int off = i * 17;
+            for (int s = 0; s < 3; s++) arcRing(a, hts[i], rad[i], 5, off + s * 120 + 15, off + s * 120 + 105, POLISHED_BLACKSTONE, BLACKSTONE);
+            for (int s = 0; s < 3; s++) {
+                double mid = Math.toRadians(off + s * 120 + 60);
+                a.lamp(x(rad[i], mid), hts[i], z(rad[i], mid), 2, BLACKSTONE_WALL, i % 2 == 0 ? SOUL_LANTERN : LANTERN);
+                if (i < 4 && s != 1) a.ramp(x(rad[i] - 3, mid), hts[i], z(rad[i] - 3, mid), x(rad[i + 1] - 2, mid), hts[i + 1], z(rad[i + 1] - 2, mid), 3, BLACKSTONE_WALL, POLISHED_BLACKSTONE);
+                a.enemy(x(rad[i] - 2, mid + 0.2), hts[i], z(rad[i] - 2, mid + 0.2));
+                a.anchor(x(rad[i] - 2, mid), hts[i], z(rad[i] - 2, mid));
+            }
+            a.ringSector(0, hts[i], 0, rad[i], 1, 1, 0, 360, GOLD_BLOCK);
         }
-        for (int k = 0; k < 4; k++) a.line(x(6, k * Math.PI / 2), 0, z(6, k * Math.PI / 2), x(36, k * Math.PI / 2), 0, z(36, k * Math.PI / 2), 3, POLISHED_BLACKSTONE, GILDED_BLACKSTONE);
-        a.disc(0, 0, 0, 9, 2, OBSIDIAN, GILDED_BLACKSTONE);
+        a.island(0, 0, 0, 7, 10, checker(GILDED_BLACKSTONE, OBSIDIAN), OBSIDIAN, BASALT);
         a.owner(RA, 2, 0, 0);
         a.owner(VO, -2, 0, 0);
-        a.shell(0, 22, 0, 8, OBSIDIAN, BLACK_CONCRETE);
-        a.ring(0, 22, 0, 14, 2, 1, GOLD_BLOCK, RAW_GOLD_BLOCK);
+        a.shell(0, 22, 0, 6, BLACK_CONCRETE, OBSIDIAN);
+        a.ring(0, 22, 0, 14, 3, 1, GOLD_BLOCK, ORANGE_CONCRETE);
         a.ring(0, 22, 0, 18, 1, 1, ORANGE_CONCRETE);
+        a.column(0, 29, 0, 16, PURPLE_STAINED_GLASS);
+        a.hang(0, -2, 0, 30, 24, OBSIDIAN, BASALT, DEEPSLATE);
     }
 
+    // ================================================================ 10) SONSUZ HİÇLİK: portal salonu
     static void infiniteNothing(Arena a) {
-        for (int layer = 0; layer < 3; layer++) {
-            int y = layer * 10 - 6;
-            int n = 5 + layer;
-            for (int i = 0; i < n; i++) {
-                double ang = i * 2 * Math.PI / n + layer * 0.5, rr = 14 + layer * 8;
-                int px = x(rr, ang), pz = z(rr, ang);
-                a.disc(px, y, pz, 3.5, 1, OBSIDIAN, CRYING_OBSIDIAN);
-                a.icone(px, y - 1, pz, 2.5, 7, OBSIDIAN);
-                a.arch(px, y + 1, pz, Math.toDegrees(ang) + 90, 5, 7, CRYING_OBSIDIAN);
-                a.anchor(px, y, pz);
-                if (layer == 0) a.enemy(px, y, pz);
-                if (layer == 1 && i % 2 == 0) a.pad(px, y, pz);
-            }
-        }
-        a.disc(0, 0, 0, 6, 1, OBSIDIAN, PURPLE_STAINED_GLASS);
+        a.island(0, 0, 0, 9, 14, (i, j) -> Math.hypot(i, j) < 3 ? SEA_LANTERN : ((Math.floorMod(i, 3) == 0 || Math.floorMod(j, 3) == 0) ? CRYING_OBSIDIAN : OBSIDIAN), OBSIDIAN, DEEPSLATE);
         a.owner(RI, 1, 0, 0);
         a.owner(VO, -1, 0, 0);
-        a.shell(0, 34, 0, 5, PURPLE_STAINED_GLASS);
-        for (int i = 0; i < 10; i++) a.pane(x(30, i), 3 + i, z(30, i), 8, 9, i * 36, PURPLE_STAINED_GLASS);
-    }
-
-    static void chaosParadise(Arena a) {
-        for (int ring = 0; ring < 5; ring++) a.ring(0, 0, 0, 24 - ring * 4, 4, 2, RAINBOW[ring % 7], RAINBOW[(ring + 3) % 7]);
-        for (int i = 0; i < 28; i++) {
-            double ang = i * 0.5;
-            int px = x(14, ang), pz = z(14, ang), py = 1 + i;
-            a.disc(px, py, pz, 3, 1, RAINBOW[i % 7]);
-            if (i % 3 == 0) a.anchor(px, py, pz);
-        }
-        a.disc(0, 30, 0, 9, 2, GOLD_BLOCK, WHITE_CONCRETE, PURPLE_CONCRETE);
-        a.owner(EX, 4, 30, 0);
-        a.owner(RA, -4, 30, 0);
-        a.owner(RI, 0, 30, 4);
-        a.cone(0, 31, 0, 3, 9, RED_CONCRETE, GOLD_BLOCK);
-        for (int i = 0; i < 8; i++) { a.tomb(x(20, i * Math.PI / 4 + 0.3), 0, z(20, i * Math.PI / 4 + 0.3)); a.enemy(x(19, i * Math.PI / 4), 0, z(19, i * Math.PI / 4)); }
-        for (int i = 0; i < 6; i++) a.pad(x(10, i * Math.PI / 3), 0, z(10, i * Math.PI / 3));
-        for (int i = 0; i < 8; i++) a.pane(x(30, i), 6 + i * 2, z(30, i), 9, 12, i * 22, i % 2 == 0 ? PURPLE_STAINED_GLASS : RED_STAINED_GLASS);
-    }
-
-    static void endOfBlood(Arena a) {
-        a.disc(0, 0, 0, 16, 2, BLACKSTONE, POLISHED_BLACKSTONE_BRICKS, RED_NETHER_BRICKS);
-        a.ring(0, 0, 0, 36, 13, 2, RED_NETHER_BRICKS, CRACKED_NETHER_BRICKS, BLACKSTONE);
-        for (int k = 0; k < 4; k++) a.line(x(15, k * Math.PI / 2), 0, z(15, k * Math.PI / 2), x(24, k * Math.PI / 2), 0, z(24, k * Math.PI / 2), 3, POLISHED_BLACKSTONE_BRICKS);
-        for (int i = 0; i < 8; i++) {
-            double ang = i * Math.PI / 4;
-            a.cyl(x(11, ang), 1, z(11, ang), 1.5, 12, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
-            a.cyl(x(11, ang), 13, z(11, ang), 2.2, 1, RED_CONCRETE);
-            a.anchor(x(11, ang), 13, z(11, ang));
-        }
-        a.shell(0, 16, 0, 6, BLACK_CONCRETE, OBSIDIAN);
-        a.ring(0, 16, 0, 10, 2, 1, RED_CONCRETE);
-        for (int i = 0; i < 20; i++) a.tomb(x(30, i * Math.PI / 10), 0, z(30, i * Math.PI / 10));
-        for (int i = 0; i < 6; i++) a.deadTree(x(34, i * Math.PI / 3), 0, z(34, i * Math.PI / 3), 9, CRIMSON_STEM, SHROOMLIGHT);
-        a.owner(EX, 3, 0, 0);
-        a.owner(RA, -3, 0, 0);
-        a.owner(VO, 0, 0, 3);
-        for (int i = 0; i < 10; i++) a.enemy(x(30, i * Math.PI / 5 + 0.15), 0, z(30, i * Math.PI / 5 + 0.15));
-        for (int i = 0; i < 4; i++) a.pad(x(27, i * Math.PI / 2 + 0.7), 0, z(27, i * Math.PI / 2 + 0.7));
-    }
-
-    static void eternalNightmare(Arena a) {
-        a.disc(0, 0, 0, 34, 2, BLACKSTONE, DEEPSLATE_TILES, COBBLED_DEEPSLATE);
-        double[] radii = {10, 18, 26};
-        for (int i = 0; i < 3; i++) {
-            a.wallRing(0, 1, 0, radii[i], 5, 14, 3, i * 40, POLISHED_BLACKSTONE_BRICKS, CRACKED_POLISHED_BLACKSTONE_BRICKS);
-            for (int k = 0; k < 12; k++) a.block(x(radii[i], k * Math.PI / 6), 4, z(radii[i], k * Math.PI / 6), SHROOMLIGHT);
-            for (int g = 0; g < 3; g++) {
-                double ang = Math.toRadians(i * 40 + g * 120 + 7);
-                a.arch(x(radii[i], ang), 1, z(radii[i], ang), Math.toDegrees(ang) + 90, 5, 6, CRYING_OBSIDIAN);
+        a.portal(-3, 0, 5, 0, 0, 3, 4);
+        a.portal(3, 0, -6, 0, 0, 3, 4);
+        for (int layer = 0; layer < 3; layer++) {
+            int n = 6, y = layer * 10 - 4, rad = 22 + layer * 9;
+            for (int i = 0; i < n; i++) {
+                double ang = i * 2 * Math.PI / n + layer * 0.52;
+                int ix = x(rad, ang), iz = z(rad, ang);
+                a.island(ix, y, iz, 5, 10, (u, v) -> Math.hypot(u, v) < 2 ? SEA_LANTERN : ((u + v) & 1) == 0 ? OBSIDIAN : CRYING_OBSIDIAN, OBSIDIAN, DEEPSLATE);
+                a.portal(ix + x(2, ang), y, iz + z(2, ang), ix, iz, 3, 4);
+                a.anchor(ix, y, iz);
+                if (layer == 0) a.enemy(ix, y, iz);
+                if (layer == 0 && i % 3 == 0) a.stepping(x(8, ang), 0, z(8, ang), x(rad - 5, ang), y, z(rad - 5, ang), CRYING_OBSIDIAN);
             }
         }
-        a.cyl(0, 1, 0, 3, 12, POLISHED_BLACKSTONE_BRICKS, BLACKSTONE);
-        a.disc(0, 12, 0, 4, 1, OBSIDIAN, CRYING_OBSIDIAN);
-        a.owner(EX, 1, 12, 0);
-        a.owner(RI, -1, 12, 0);
-        a.owner(VO, 0, 12, 1);
-        for (int i = 0; i < 10; i++) { a.enemy(x(30, i * Math.PI / 5), 0, z(30, i * Math.PI / 5)); }
-        for (int i = 0; i < 4; i++) { a.pad(x(14, i * Math.PI / 2 + 0.7), 0, z(14, i * Math.PI / 2 + 0.7)); a.anchor(x(22, i * Math.PI / 2), 5, z(22, i * Math.PI / 2)); }
-        for (int i = 0; i < 8; i++) a.pane(x(37, i), 4 + i, z(37, i), 7, 10, i * 30, BLACK_STAINED_GLASS);
+        for (int k = 0; k < 3; k++) a.lift(x(7, k * 2.09), 0, z(7, k * 2.09), 16);
+        for (int i = 0; i < 10; i++) a.pane(x(30, i), 3 + i, z(30, i), 8, 12, i * 36, PURPLE_STAINED_GLASS);
+        a.chaotic();
     }
 
-    static void collapseOfReality(Arena a) {
-        a.disc(0, 0, 0, 36, 3, STONE, GILDED_BLACKSTONE, AMETHYST_BLOCK, DEEPSLATE, BASALT);
-        a.shell(0, 20, 0, 6, BLACK_CONCRETE, OBSIDIAN);
-        a.ring(0, 20, 0, 10, 2, 1, GOLD_BLOCK);
+    // ================================================================ 11) KAOS CENNETİ: gökkuşağı kulesi
+    static void chaosParadise(Arena a) {
+        for (int k = 0; k < 7; k++) a.ring(0, 0, 0, 32 - 4 * k, 4, 2, RAINBOW[k]);
+        a.disc(0, 0, 0, 3, 2, GOLD_BLOCK);
+        a.hang(0, -2, 0, 24, 20, WHITE_CONCRETE, LIGHT_GRAY_CONCRETE);
+        a.taper(0, 1, 0, 5, 3.5, 44, 1.5, WHITE_CONCRETE, QUARTZ_BLOCK);
+        Arena.Mu pal = p -> RAINBOW[Math.min(6, p * 7 / 100)];
+        a.spiral(0, 0, 7, 1, 44, 3, 0, QUARTZ_SLAB, pal);
+        a.spiral(0, 0, 7, 1, 44, 3, Math.PI, QUARTZ_SLAB, pal);
+        for (int k = 0; k < 5; k++) a.ring(0, 44, 0, 13 - 2.4 * k, 2.4, 1, RAINBOW[k]);
+        a.disc(0, 44, 0, 2.5, 1, GOLD_BLOCK);
+        a.owner(EX, 6, 44, 0);
+        a.owner(RA, -6, 44, 0);
+        a.owner(RI, 0, 44, 6);
+        a.shell(0, 56, 0, 5, WHITE_STAINED_GLASS);
+        a.ring(0, 56, 0, 9, 1, 1, GOLD_BLOCK);
+        int hub = a.portal(10, 0, -4, 0, 0, 3, 4);
         for (int i = 0; i < 6; i++) {
-            double ang = i * Math.PI / 3 + 0.3, rr = 28 + a.rnd.nextInt(8);
-            chunk(a, x(rr, ang), a.rnd.nextInt(12) + 3, z(rr, ang), 4 + a.rnd.nextInt(2));
+            double ang = i * Math.PI / 3 + 0.4;
+            double an = ((ang % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI);
+            int want = 12 + 4 * i, n = (int) Math.max(0, Math.min(2, Math.round((want - 1) / 17.6 - an)));
+            int by = (int) Math.round(1 + 17.6 * (an + n));
+            int ix = x(40, ang), iz = z(40, ang);
+            a.island(ix, by, iz, 6, 10, (u, v) -> RAINBOW[((int) (Math.hypot(u, v) / 1.1)) % 7], WHITE_CONCRETE);
+            a.bridge(x(9.5, ang), by, z(9.5, ang), x(34, ang), by, z(34, ang), 3, QUARTZ_SLAB, SEA_LANTERN, RAINBOW[i % 7]);
+            int pp = a.portal(ix + x(2.5, ang), by, iz + z(2.5, ang), ix, iz, 3, 4);
+            a.dest(pp, hub);
+            a.dest(hub, pp);
+            a.anchor(ix, by, iz);
+            a.enemy(ix, by, iz);
         }
-        a.owner(RA, 2, 0, 0);
-        a.owner(RI, -2, 0, 0);
-        a.owner(VO, 0, 0, 2);
-        for (int i = 0; i < 10; i++) a.enemy(x(26, i * Math.PI / 5), 0, z(26, i * Math.PI / 5));
-        for (int i = 0; i < 4; i++) { a.pad(x(14, i * Math.PI / 2 + 0.7), 0, z(14, i * Math.PI / 2 + 0.7)); }
-        for (int i = 0; i < 8; i++) a.pane(x(20, i), 2 + i, z(20, i), 8, 10, i * 25, PURPLE_STAINED_GLASS);
+        for (int i = 0; i < 8; i++) {
+            double ang = i * Math.PI / 4 + 0.2;
+            int bx = x(22, ang), bz = z(22, ang), by = 16 + (i % 4) * 5;
+            a.shell(bx, by, bz, 2.5, RAINBOW[i % 7]);
+            a.column(bx, 1, bz, by - 3, CHAIN_M);
+        }
+        for (int i = 0; i < 6; i++) a.pad(x(16, i * Math.PI / 3), 0, z(16, i * Math.PI / 3));
+        for (int i = 0; i < 8; i++) a.tomb(x(26, i * Math.PI / 4 + 0.3), 0, z(26, i * Math.PI / 4 + 0.3));
+        for (int i = 0; i < 8; i++) a.enemy(x(29, i * Math.PI / 4), 0, z(29, i * Math.PI / 4));
+    }
+
+    // ================================================================ 12) KANIN SONU: dev canavarın kaburga kafesi
+    static void endOfBlood(Arena a) {
+        final int L = 38, W = 17;
+        for (int xx = -W; xx <= W; xx++) for (int zz = -L; zz <= L; zz++) {
+            double n = a.noise(xx * 0.2, zz * 0.2);
+            a.set(xx, 0, zz, n < 0.35 ? NETHER_WART_BLOCK : (n < 0.7 ? RED_NETHER_BRICKS : NETHER_BRICKS), 1);
+            a.set(xx, -1, zz, NETHER_WART_BLOCK, 1);
+        }
+        a.hang(0, -2, 0, 30, 16, NETHER_WART_BLOCK, RED_NETHER_BRICKS);
+        for (int i = 0; i < 6; i++) a.disc(a.rnd.nextInt(24) - 12, 0, a.rnd.nextInt(60) - 30, 2.5, 1, i % 3 == 0 ? MAGMA_BLOCK : RED_CONCRETE);
+        for (int zc = -30; zc <= 30; zc += 6) for (int s = 0; s <= 80; s++) {
+            double t = Math.PI * s / 80;
+            int rx = (int) Math.round(W * Math.cos(t)), ry = (int) Math.round(21 * Math.sin(t));
+            for (int q = 0; q < 2; q++) { a.block(rx, ry + 1, zc + q, BONE_BLOCK); a.block(rx, ry + 2, zc + q, BONE_BLOCK); }
+        }
+        a.line(0, 22, -L, 0, 22, L, 3, BONE_BLOCK);
+        a.fillBox(-2, 3, -24, 2, 3, 24, BONE_BLOCK);
+        a.ramp(0, 0, -34, 0, 3, -25, 5, null, BONE_BLOCK);
+        a.ramp(0, 3, 25, 0, 0, 34, 5, null, BONE_BLOCK);
+        for (int zz = -22; zz <= 22; zz += 8) for (int xx = -2; xx <= 2; xx += 4) a.column(xx, 0, zz, 3, BONE_BLOCK);
+        a.shell(0, 13, 0, 5, RED_CONCRETE, NETHER_WART_BLOCK);
+        a.block(0, 13, 0, SHROOMLIGHT);
+        for (int k = 0; k < 6; k++) a.line(0, 13, 0, (k % 2 == 0 ? -1 : 1) * 15, 9 + (k / 2) * 4, (k / 2 - 1) * 12, 1, NETHER_WART_BLOCK);
+        for (int xx = -12; xx <= 12; xx += 4) { a.cone(xx, 1, L - 1, 1.3, 6, BONE_BLOCK); a.cone(xx, 1, -L + 1, 1.3, 6, BONE_BLOCK); }
+        for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) a.lift(sx * 11, 0, sz * 14, 25);
+        for (int i = 0; i < 8; i++) a.soulSpots.add(a.stand(a.rnd.nextInt(24) - 12, 0, a.rnd.nextInt(60) - 30));
+        for (int i = -2; i <= 2; i++) a.anchor(0, 22, i * 9);
+        for (int i = 0; i < 10; i++) a.enemy(i % 2 == 0 ? -11 : 11, 0, -28 + i * 6);
+        a.owner(EX, 0, 22, -6);
+        a.owner(RA, 0, 22, 0);
+        a.owner(VO, 0, 22, 6);
+    }
+
+    // ================================================================ 13) ABADİ KABUS: perili konak
+    static void eternalNightmare(Arena a) {
+        final int H = 21;
+        for (int xx = -H; xx <= H; xx++) for (int zz = -H; zz <= H; zz++) a.set(xx, 0, zz, ((Math.floorDiv(xx, 7) + Math.floorDiv(zz, 7)) & 1) == 0 ? DEEPSLATE_TILES : POLISHED_BLACKSTONE, 1);
+        a.hang(0, -1, 0, 26, 16, BLACKSTONE, DEEPSLATE);
+        for (int y = 1; y <= 20; y++) for (int t = -H; t <= H; t++) for (int side = 0; side < 4; side++) {
+            int bx = side < 2 ? t : (side == 2 ? -H : H), bz = side < 2 ? (side == 0 ? -H : H) : t;
+            boolean win = ((y >= 3 && y <= 5) || (y >= 10 && y <= 12) || (y >= 17 && y <= 19)) && Math.floorMod(t, 6) == 3;
+            if (side == 1 && y <= 4 && Math.abs(t) <= 1) continue;
+            a.set(bx, y, bz, win ? PURPLE_STAINED_GLASS : POLISHED_BLACKSTONE_BRICKS, 0);
+        }
+        for (int fl = 7; fl <= 14; fl += 7) {
+            for (int xx = -H + 1; xx <= H - 1; xx++) for (int zz = -H + 1; zz <= H - 1; zz++) {
+                if (Math.max(Math.abs(xx), Math.abs(zz)) < 15) continue;
+                boolean hole = fl == 7 ? (xx >= -20 && xx <= -18 && zz >= -12 && zz <= 12) : (xx >= 18 && xx <= 20 && zz >= -12 && zz <= 12);
+                if (hole) continue;
+                a.set(xx, fl, zz, DEEPSLATE_TILES, 1);
+                if (Math.max(Math.abs(xx), Math.abs(zz)) == 15) a.set(xx, fl + 1, zz, POLISHED_BLACKSTONE_WALL, 0);
+            }
+        }
+        a.ramp(-19, 0, -12, -19, 7, 12, 3, POLISHED_BLACKSTONE_WALL, DEEPSLATE_TILES);
+        a.ramp(19, 7, 12, 19, 14, -12, 3, POLISHED_BLACKSTONE_WALL, DEEPSLATE_TILES);
+        int[] lines = {-14, -7, 0, 7, 14};
+        for (int ln : lines) for (int seg = -3; seg < 3; seg++) {
+            int s0 = seg * 7 + 1;
+            if (a.rnd.nextInt(5) != 0) { for (int q = s0; q < s0 + 6; q++) { if (Math.abs(q - (s0 + 3)) <= 1) continue; for (int y = 1; y <= 4; y++) { a.set(ln, y, q, POLISHED_BLACKSTONE_BRICKS, 0); } } }
+            if (a.rnd.nextInt(5) != 0) { for (int q = s0; q < s0 + 6; q++) { if (Math.abs(q - (s0 + 3)) <= 1) continue; for (int y = 1; y <= 4; y++) { a.set(q, y, ln, POLISHED_BLACKSTONE_BRICKS, 0); } } }
+        }
+        for (int zz = -H + 7; zz <= H - 7; zz += 7) a.line(-H, 21, zz, H, 21, zz, 1, POLISHED_BLACKSTONE_BRICKS);
+        a.column(0, 16, 0, 5, CHAIN_M);
+        a.block(0, 15, 0, SOUL_LANTERN);
+        for (int k = 0; k < 4; k++) { a.block(x(3, k * Math.PI / 2), 15, z(3, k * Math.PI / 2), SOUL_LANTERN); a.column(x(3, k * Math.PI / 2), 16, z(3, k * Math.PI / 2), 5, CHAIN_M); }
+        for (int xx = -4; xx <= 4; xx += 4) a.line(xx, 21, -3, xx, 21, 3, 1, POLISHED_BLACKSTONE_BRICKS);
+        a.shell(0, 26, 0, 4, BLACK_CONCRETE, OBSIDIAN);
+        for (int k = 0; k < 8; k++) a.block(-H + 3 + a.rnd.nextInt(40), 3, -H + 1, SHROOMLIGHT);
+        for (int i = 0; i < 8; i++) a.tomb(-17 + (i % 4) * 11, 0, -17 + (i / 4) * 33);
+        int[] cc = {-17, -10, -4, 3, 10, 17};
+        for (int i = 0; i < 10; i++) a.enemy(cc[a.rnd.nextInt(6)], 0, cc[a.rnd.nextInt(6)]);
+        for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) { a.lift(sx * 9, 0, sz * 9, 24); a.anchor(sx * 18, 14, sz * 18); a.anchor(sx * 18, 7, sz * 18); }
+        a.owner(EX, 0, 14, -18);
+        a.owner(RI, 5, 14, -18);
+        a.owner(VO, -5, 14, -18);
+    }
+
+    // ================================================================ 14) GERÇEKLİĞİN ÇÖKÜŞÜ: batan zigurat
+    static void collapseOfReality(Arena a) {
+        int[] r = {46, 40, 34, 28, 22, 16};
+        for (int k = 0; k < 6; k++) {
+            a.ring(0, 2 * k, 0, r[k], 6, 2, k % 2 == 0 ? STONE_BRICKS : DEEPSLATE_BRICKS, k % 2 == 0 ? CRACKED_STONE_BRICKS : DEEPSLATE_TILES);
+            for (int m = 0; m < 3; m++) {
+                double ang = k * 0.9 + m * 2.09;
+                if (k < 5) a.ramp(x(r[k] - 1, ang), 2 * k, z(r[k] - 1, ang), x(r[k] - 9, ang), 2 * k + 2, z(r[k] - 9, ang), 3, POLISHED_BLACKSTONE_WALL, k % 2 == 0 ? STONE_BRICKS : DEEPSLATE_BRICKS);
+            }
+            for (int m = 0; m < 6; m++) { double ang = m * Math.PI / 3 + k * 0.3; a.lamp(x(r[k] - 3, ang), 2 * k, z(r[k] - 3, ang), 2, POLISHED_BLACKSTONE_WALL, k % 2 == 0 ? SOUL_LANTERN : LANTERN); }
+            for (int m = 0; m < 4; m++) { double ang = m * Math.PI / 2 + k * 0.7 + 0.5; a.cyl(x(r[k] - 4, ang), 2 * k + 1, z(r[k] - 4, ang), 1.2, 3 + a.rnd.nextInt(5), STONE_BRICKS, CRACKED_STONE_BRICKS); }
+        }
+        a.disc(0, 10, 0, 10, 1, POLISHED_BLACKSTONE_BRICKS, STONE_BRICKS);
+        a.hang(0, -1, 0, 38, 26, DEEPSLATE, BASALT, COBBLED_DEEPSLATE);
+        a.shell(0, 26, 0, 5, BLACK_CONCRETE, OBSIDIAN);
+        a.ring(0, 26, 0, 9, 2, 1, GOLD_BLOCK, PURPLE_STAINED_GLASS);
+        a.column(0, 11, 0, 12, GILDED_BLACKSTONE);
+        for (int i = 0; i < 10; i++) { double ang = i * Math.PI / 5 + 0.2; a.enemy(x(42, ang), 0, z(42, ang)); }
+        for (int k = 0; k < 4; k++) a.anchor(x(8, k * Math.PI / 2), 10, z(8, k * Math.PI / 2));
+        a.owner(RA, 3, 10, 0);
+        a.owner(RI, -3, 10, 0);
+        a.owner(VO, 0, 10, 3);
+    }
+
+    // ================================================================ 15) DOMAIN ZERO: dört gerçekliğin kırık küresi
+    private static void fragment(Arena a, int type, int fx, int fy, int fz, int hub) {
+        Arena.Mf top;
+        Material[] under;
+        switch (type) {
+            case 0 -> { top = checker(RED_NETHER_BRICKS, NETHER_BRICKS); under = new Material[]{BLACKSTONE, BASALT}; }
+            case 1 -> { top = checker(BLACKSTONE, GILDED_BLACKSTONE); under = new Material[]{BASALT, DEEPSLATE}; }
+            case 2 -> { top = riftTop(13); under = new Material[]{AMETHYST_BLOCK, OBSIDIAN}; }
+            default -> { top = checker(OBSIDIAN, POLISHED_BLACKSTONE); under = new Material[]{DEEPSLATE, OBSIDIAN}; }
+        }
+        a.island(fx, fy, fz, 13, 24, top, under);
+        double outward = Math.atan2(fz, fx);
+        switch (type) {
+            case 0 -> {
+                a.cyl(fx - 3, fy + 1, fz, 1, 10, POLISHED_BLACKSTONE_BRICKS); a.cyl(fx + 3, fy + 1, fz, 1, 10, POLISHED_BLACKSTONE_BRICKS);
+                a.line(fx - 3, fy + 11, fz, fx + 3, fy + 11, fz, 1, BLACKSTONE);
+                for (int bx = -2; bx <= 2; bx++) a.block(fx + bx, fy + 6, fz, bx == 0 ? QUARTZ_BLOCK : IRON_BLOCK);
+                a.column(fx, fy + 7, fz, 4, CHAIN_M);
+                for (int i = 0; i < 6; i++) a.tomb(fx + x(9, i * 1.05), fy, fz + z(9, i * 1.05));
+                a.owner(EX, fx, fy, fz + 3);
+            }
+            case 1 -> {
+                a.taper(fx, fy + 1, fz, 3.5, 2.2, 24, 1.2, BASALT, BLACKSTONE);
+                a.spiral(fx, fz, 5.5, fy + 1, fy + 24, 3, BLACKSTONE_WALL, POLISHED_BLACKSTONE);
+                a.disc(fx, fy + 24, fz, 4.5, 1, GILDED_BLACKSTONE);
+                a.rock(fx, fy + 30, fz, 4.5, SHROOMLIGHT, RAW_GOLD_BLOCK);
+                a.owner(RA, fx + 1, fy + 24, fz);
+                a.enemy(fx, fy, fz + 8);
+            }
+            case 2 -> {
+                for (int i = 0; i < 3; i++) a.cone(fx + x(8, i * 2.09), fy + 1, fz + z(8, i * 2.09), 1.8, 8, AMETHYST_BLOCK);
+                a.owner(RI, fx, fy, fz);
+            }
+            default -> {
+                for (int k = 0; k < 3; k++) a.lift(fx + x(7, k * 2.09), fy, fz + z(7, k * 2.09), 22);
+                for (int i = 0; i < 5; i++) a.cone(fx + x(10, i * 1.25), fy + 1, fz + z(10, i * 1.25), 1.4, 7, OBSIDIAN);
+                a.owner(VO, fx, fy, fz);
+            }
+        }
+        int pp = a.portal(fx + x(6, outward), fy, fz + z(6, outward), fx, fz, 3, 4);
+        a.dest(pp, hub);
+        a.dest(hub, pp);
+        a.anchor(fx, fy, fz);
+        a.enemy(fx + x(9, outward + 1.1), fy, fz + z(9, outward + 1.1));
     }
 
     static void zero(Arena a) {
-        int R = 40;
-        a.discSector(0, 0, 0, R, 2, 0, 90, false, RED_NETHER_BRICKS, CRACKED_NETHER_BRICKS, BLACKSTONE);
-        a.discSector(0, 0, 0, R, 2, 90, 180, false, BLACKSTONE, GILDED_BLACKSTONE, POLISHED_BLACKSTONE);
-        a.discSector(0, 0, 0, R, 2, 180, 270, false, PURPUR_BLOCK, AMETHYST_BLOCK, END_STONE_BRICKS);
-        a.discSector(0, 0, 0, R, 2, 270, 360, true, OBSIDIAN, CRYING_OBSIDIAN, BLACK_CONCRETE);
-        for (int i = 0; i < 8; i++) a.tomb(x(26, Math.toRadians(8 + i * 10)), 0, z(26, Math.toRadians(8 + i * 10)));
-        for (int i = 0; i < 5; i++) {
-            double ang = Math.toRadians(100 + i * 16);
-            int px = x(26, ang), pz = z(26, ang), h = 8 + a.rnd.nextInt(6);
-            a.cyl(px, 1, pz, 1.6, h, POLISHED_BASALT); a.cyl(px, h + 1, pz, 2.2, 1, GOLD_BLOCK); a.anchor(px, h + 1, pz);
+        a.island(0, -6, 0, 12, 12, (i, j) -> Math.hypot(i, j) < 4 ? GOLD_BLOCK : checker(BLACKSTONE, POLISHED_BLACKSTONE).m(i, j), BASALT, OBSIDIAN);
+        int hub = a.portal(-3, -6, -8, 0, 0, 4, 5);
+        a.shell(0, 30, 0, 14, BLACK_CONCRETE, OBSIDIAN);
+        a.ring(0, 30, 0, 20, 2, 1, RED_CONCRETE);
+        a.ring(0, 30, 0, 25, 2, 1, GOLD_BLOCK);
+        a.ring(0, 30, 0, 30, 2, 1, PURPLE_CONCRETE);
+        a.column(0, 45, 0, 20, PURPLE_STAINED_GLASS);
+        int[] fh = {0, 3, 6, 9};
+        Material[] deck = {POLISHED_BLACKSTONE_BRICKS, GILDED_BLACKSTONE, PURPUR_BLOCK, OBSIDIAN};
+        for (int t = 0; t < 4; t++) {
+            double ang = t * Math.PI / 2;
+            int fx = x(54, ang), fz = z(54, ang);
+            fragment(a, t, fx, fh[t], fz, hub);
+            a.bridge(x(10, ang), -6, z(10, ang), x(41, ang), fh[t], z(41, ang), 5, BLACKSTONE_WALL, SEA_LANTERN, deck[t]);
         }
-        for (int i = 0; i < 5; i++) a.cone(x(26, Math.toRadians(190 + i * 16)), 1, z(26, Math.toRadians(190 + i * 16)), 2.2, 9 + a.rnd.nextInt(5), AMETHYST_BLOCK);
-        for (int i = 0; i < 5; i++) {
-            double ang = Math.toRadians(280 + i * 16);
-            a.cyl(x(26, ang), -10, z(26, ang), 1.3, 12, OBSIDIAN); a.disc(x(26, ang), 2, z(26, ang), 2, 1, SCULK);
-            a.anchor(x(26, ang), 2, z(26, ang));
+        for (int i = 0; i < 30; i++) { double ang = a.rnd.nextDouble() * 6.283, rr = 24 + a.rnd.nextInt(60); a.rock(x(rr, ang), a.rnd.nextInt(50) - 14, z(rr, ang), 1 + a.rnd.nextInt(3), BASALT, DEEPSLATE, OBSIDIAN, BLACKSTONE); }
+        for (int i = 0; i < 16; i++) {
+            double ang = i * Math.PI / 8 + 0.1;
+            int ox = x(78, ang), oz = z(78, ang), oy = (i % 4) * 6;
+            a.taper(ox, oy, oz, 1.8, 1.0, 18, 0, BLACKSTONE, POLISHED_BLACKSTONE);
+            a.block(ox, oy + 18, oz, SEA_LANTERN);
         }
-        for (int k = 0; k < 4; k++) a.line(0, 0, 0, x(R, k * Math.PI / 2), 0, z(R, k * Math.PI / 2), 3, POLISHED_BLACKSTONE_BRICKS);
-        a.disc(0, 1, 0, 8, 1, BLACK_CONCRETE, OBSIDIAN);
-        a.disc(0, 2, 0, 5, 1, BLACK_CONCRETE, GOLD_BLOCK);
-        a.shell(0, 26, 0, 12, BLACK_CONCRETE, OBSIDIAN);
-        a.ring(0, 26, 0, 16, 2, 1, RED_CONCRETE);
-        a.ring(0, 26, 0, 20, 2, 1, GOLD_BLOCK);
-        a.ring(0, 26, 0, 24, 2, 1, PURPLE_CONCRETE);
-        obelisks(a, 16, 47, 14, BLACKSTONE, SEA_LANTERN);
-        a.owner(EX, x(28, Math.toRadians(45)), 0, z(28, Math.toRadians(45)));
-        a.owner(RA, x(28, Math.toRadians(135)), 0, z(28, Math.toRadians(135)));
-        a.owner(RI, x(28, Math.toRadians(225)), 0, z(28, Math.toRadians(225)));
-        a.owner(VO, x(28, Math.toRadians(315)), 0, z(28, Math.toRadians(315)));
-        for (int i = 0; i < 12; i++) a.enemy(x(18, i * Math.PI / 6 + 0.2), i % 3 == 0 ? 0 : 0, z(18, i * Math.PI / 6 + 0.2));
-        for (int i = 0; i < 4; i++) a.pad(x(12, i * Math.PI / 2 + 0.7), 0, z(12, i * Math.PI / 2 + 0.7));
-        a.throne = a.stand(0, 2, 0);
+        for (int i = 0; i < 8; i++) a.enemy(x(7, i * Math.PI / 4), -6, z(7, i * Math.PI / 4));
+        a.throne = a.stand(0, -6, 0);
     }
 }

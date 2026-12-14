@@ -42,6 +42,7 @@ public final class Events implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         pl.domains.onQuit(e.getPlayer());
+        pl.abilities.restoreFlight(e.getPlayer());
         pl.save(e.getPlayer());
         pl.unload(e.getPlayer());
     }
@@ -71,7 +72,7 @@ public final class Events implements Listener {
         AbilityType t = Items.typeOf(st);
         if (t == null) return;
         if (t.hasDomain) pl.domains.tryActivate(e.getPlayer());
-        else Util.bar(e.getPlayer(), "<gray>Bu yeteneğin Domain'i yok.");
+        else pl.awakened.awaken(e.getPlayer());
     }
 
     @EventHandler
@@ -116,6 +117,7 @@ public final class Events implements Listener {
         pr.empowered = false;
         pr.stacks = 0;
         pl.domains.onDeath(e.getEntity());
+        pl.abilities.restoreFlight(e.getEntity());
     }
 
     @EventHandler
@@ -161,9 +163,15 @@ public final class Events implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onFall(EntityDamageEvent e) {
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL || !(e.getEntity() instanceof Player p)) return;
+        if (isDim(p.getWorld())) { e.setCancelled(true); return; }
         Profile pr = pl.profile(p);
         if (pr.noFallUntil > System.currentTimeMillis()) { e.setCancelled(true); return; }
         if (pr.passiveOn && (pr.type == AbilityType.PHANTOM || pr.type == AbilityType.RIFT)) e.setDamage(e.getDamage() * 0.5);
+    }
+
+    @EventHandler
+    public void onPortal(PlayerPortalEvent e) {
+        if (isDim(e.getFrom().getWorld())) e.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)

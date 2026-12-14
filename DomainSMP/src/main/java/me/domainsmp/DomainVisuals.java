@@ -408,17 +408,9 @@ public final class DomainVisuals {
 
     // ------------------------------------------------------------ sahiplerin auraları
     private static void auras(Domain d) {
-        int t = d.age;
         for (Player p : owners(d)) {
             AbilityType ty = Profiles.type(p);
-            if (ty == null) continue;
-            Location b = p.getLocation();
-            for (int k = 0; k < 4; k++) {
-                double a = t * 0.35 + k * 1.57, h = (t * 0.12 + k * 0.6) % 2.4;
-                Fx.dust(b.clone().add(Math.cos(a) * 0.9, h, Math.sin(a) * 0.9), ty.color, 1.5f);
-            }
-            if (t % 4 == 0) Fx.part(b.clone().add(0, 1, 0), Particle.END_ROD, 1, 0.5, 0.01);
-            if (d.size() == 4 && t % 2 == 0) Fx.column(b, 30, 1.0, q -> Fx.dust(q, ty.color, 2f));
+            if (ty != null) Aura.render(p.getLocation(), ty, d.age, 1);
         }
     }
 
@@ -462,7 +454,9 @@ public final class DomainVisuals {
         return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
     }
 
-    private static void dmg(Domain d, LivingEntity e, double a) {
+    static void dmg(Domain d, LivingEntity e, double a) {
+        a *= Abilities.dmgScale();
+        Fx.snd(e.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.8f, 0.7f);
         Player s = firstOwner(d);
         Abilities.inAbility = true;
         try { if (s != null) e.damage(a, s); else e.damage(a); }
@@ -653,13 +647,12 @@ public final class DomainVisuals {
                 }
             }
             case RIFT -> {
+                d.arena.shufflePortals(R);
+                Fx.snd(aim, Sound.ENTITY_ENDERMAN_TELEPORT, 6f, 0.5f);
+                for (UUID id : d.inside) { Player in = Bukkit.getPlayer(id); if (in != null) Util.bar(in, "<light_purple><bold>Portallar yeniden dizildi!"); }
                 beam(d, aim);
-                for (int k = 0; k < 2; k++) {
-                    double a = k * Math.PI + 1.0;
-                    beam(d, Util.snapDown(aim.clone().add(Math.cos(a) * 5, 2, Math.sin(a) * 5)));
-                }
             }
-            case VOID -> voidCollapse(d, aim);
+            case VOID -> DomainMechanics.bridge(d, p);
             default -> {}
         }
     }
