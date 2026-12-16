@@ -6,7 +6,7 @@
 
   <groupId>me.domainsmp</groupId>
   <artifactId>DomainSMP</artifactId>
-  <version>4.0.0</version>
+  <version>5.0.0</version>
   <packaging>jar</packaging>
 
   <properties>
@@ -31,7 +31,7 @@
   </dependencies>
 
   <build>
-    <finalName>DomainSMP-v4</finalName>
+    <finalName>DomainSMP-v5</finalName>
     <resources>
       <resource>
         <directory>src/main/resources</directory>

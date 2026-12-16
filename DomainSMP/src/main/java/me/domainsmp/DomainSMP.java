@@ -25,6 +25,7 @@ public final class DomainSMP extends JavaPlugin {
     public DomainManager domains;
     public Abilities abilities;
     public Awakened awakened;
+    public Skills skills;
     private NamespacedKey keyType, keyUlt;
 
     public static DomainSMP get() { return inst; }
@@ -41,6 +42,7 @@ public final class DomainSMP extends JavaPlugin {
         domains = new DomainManager(this);
         abilities = new Abilities(this);
         awakened = new Awakened(this, abilities);
+        skills = new Skills(this, abilities);
         getServer().getPluginManager().registerEvents(new Events(this), this);
         DomainCommand cmd = new DomainCommand(this);
         getCommand("domain").setExecutor(cmd);
@@ -51,7 +53,7 @@ public final class DomainSMP extends JavaPlugin {
             int t = 0;
             @Override public void run() { t++; domains.tick(); mainTick(t); }
         }.runTaskTimer(this, 1L, 1L);
-        getLogger().info("Domain SMP v4.0.0 aktif! (/domain preview list)");
+        getLogger().info("Domain SMP v5.0.0 aktif! (/domain preview list)");
     }
 
     @Override
@@ -61,7 +63,7 @@ public final class DomainSMP extends JavaPlugin {
         for (Player p : Bukkit.getOnlinePlayers()) {
             save(p);
             Profile pr = profiles.get(p.getUniqueId());
-            if (pr != null && pr.bar != null) p.hideBossBar(pr.bar);
+            if (pr != null) clearBars(p, pr);
         }
     }
 
@@ -88,23 +90,70 @@ public final class DomainSMP extends JavaPlugin {
 
     public void unload(Player p) {
         Profile pr = profiles.remove(p.getUniqueId());
-        if (pr != null && pr.bar != null) p.hideBossBar(pr.bar);
+        if (pr != null) clearBars(p, pr);
     }
 
+    private BossBar mkBar(Player p, BossBar cur, BossBar.Color col) {
+        if (cur == null) { cur = BossBar.bossBar(Component.empty(), 0f, col, BossBar.Overlay.PROGRESS); p.showBossBar(cur); }
+        else cur.color(col);
+        return cur;
+    }
+
+    private BossBar dropBar(Player p, BossBar b) { if (b != null) p.hideBossBar(b); return null; }
+
+    public void clearBars(Player p, Profile pr) {
+        pr.barCharge = dropBar(p, pr.barCharge);
+        pr.barDom = dropBar(p, pr.barDom);
+        pr.barCd1 = dropBar(p, pr.barCd1);
+        pr.barCd2 = dropBar(p, pr.barCd2);
+    }
+
+    private static float clamp01(double v) { return (float) Math.max(0, Math.min(1, v)); }
+
     public void updateBar(Player p, Profile pr) {
-        if (pr.type == null) {
-            if (pr.bar != null) { p.hideBossBar(pr.bar); pr.bar = null; }
-            return;
+        AbilityType ty = pr.type;
+        if (ty == null) { clearBars(p, pr); return; }
+        long now = System.currentTimeMillis();
+        Domain dom = domains.insideDomainOf(p);
+        if (dom != null) {
+            pr.barCharge = dropBar(p, pr.barCharge);
+            pr.barDom = mkBar(p, pr.barDom, BossBar.Color.RED);
+            pr.barDom.progress(clamp01(1.0 - (double) dom.age / dom.duration));
+            pr.barDom.name(Util.mm("<red><bold>" + dom.name + " <white>" + Math.max(0, (dom.duration - dom.age) / 20) + "sn"));
+        } else if (!ty.hasDomain && pr.awakenUntil > now) {
+            int secs = getConfig().getInt("awakening.duration-seconds", 20);
+            pr.barCharge = dropBar(p, pr.barCharge);
+            pr.barDom = mkBar(p, pr.barDom, BossBar.Color.YELLOW);
+            pr.barDom.progress(clamp01((pr.awakenUntil - now) / (secs * 1000.0)));
+            pr.barDom.name(Util.mm(ty.tag() + "<bold>UYANIŞ <white>" + ((pr.awakenUntil - now) / 1000) + "sn"));
+        } else {
+            pr.barDom = dropBar(p, pr.barDom);
+            boolean ready = pr.ult >= 100;
+            pr.barCharge = mkBar(p, pr.barCharge, ready ? BossBar.Color.GREEN : BossBar.Color.PURPLE);
+            pr.barCharge.progress(clamp01(pr.ult / 100.0));
+            pr.barCharge.name(Util.mm(ready ? "<green><bold>HAZIR <gray>(Q)" : "<gray>" + (int) pr.ult + "%"));
         }
-        if (pr.bar == null) {
-            pr.bar = BossBar.bossBar(Component.empty(), 0f, BossBar.Color.PURPLE, BossBar.Overlay.NOTCHED_10);
-            p.showBossBar(pr.bar);
+        boolean aw = !ty.hasDomain && pr.awakenUntil > now;
+        pr.barCd1 = cdBar(p, pr.barCd1, pr, now, (aw ? "W" : "A") + "1", "1", BossBar.Color.BLUE);
+        pr.barCd2 = cdBar(p, pr.barCd2, pr, now, (aw ? "W" : "A") + "2", "2", BossBar.Color.WHITE);
+    }
+
+    private BossBar cdBar(Player p, BossBar cur, Profile pr, long now, String key, String label, BossBar.Color col) {
+        long rem, total;
+        String extra = "";
+        if (key.equals("A2") && pr.type == AbilityType.RIFT && pr.riftCharges < 2) {
+            rem = pr.riftRecharge - now;
+            total = Math.max(1, pr.riftTotal);
+            extra = " <light_purple>" + pr.riftCharges + "/2";
+        } else {
+            rem = pr.cd.getOrDefault(key, 0L) - now;
+            total = Math.max(1, pr.cdTotal.getOrDefault(key, 1L));
         }
-        boolean ready = pr.ult >= 100;
-        pr.bar.progress((float) Math.max(0, Math.min(1, pr.ult / 100.0)));
-        pr.bar.color(ready ? BossBar.Color.GREEN : BossBar.Color.PURPLE);
-        pr.bar.name(Util.mm(pr.type.tag() + "<bold>" + (pr.type.hasDomain ? pr.type.domain : "UYANIŞ") + "</bold> "
-                + (ready ? "<green><bold>HAZIR! <gray>Eşyayı yere at (Q)" : "<gray>" + (int) pr.ult + "%")));
+        if (rem <= 0) return dropBar(p, cur);
+        cur = mkBar(p, cur, col);
+        cur.progress(clamp01(rem / (double) total));
+        cur.name(Util.mm("<gray>" + label + " <white>" + String.format("%.1f", rem / 1000.0) + "s" + extra));
+        return cur;
     }
 
     // ------------------------------------------------ ana döngü
@@ -114,9 +163,8 @@ public final class DomainSMP extends JavaPlugin {
         for (Player p : Bukkit.getOnlinePlayers()) {
             Profile pr = profiles.get(p.getUniqueId());
             if (pr == null || pr.type == null || p.isDead()) continue;
-            if (!domains.isCasting(p) && !domains.ownsActive(p) && pr.awakenUntil < now) pr.addUlt(rate);
+            if (!domains.isCasting(p) && !domains.ownsActive(p) && pr.awakenUntil < now) pr.addUlt(pr.type.hasDomain ? rate : rate * 1.6);
             if (t % 4 == 0) passive(p, pr, now);
-            if (pr.passiveOn) Aura.render(p.getLocation(), pr.type, t, (pr.empowered || pr.awakenUntil > now) ? 1 : 0);
             if (t % 5 == 0) {
                 updateBar(p, pr);
                 if (Items.isActive(p.getInventory().getItemInMainHand())) {

@@ -42,7 +42,6 @@ public final class Abilities {
             Util.bar(p, t.tag() + "<bold>" + (slot == 1 ? t.a1 : t.a2) + "</bold> <gray>bekleme: <white>" + String.format("%.1f", (until - now) / 1000.0) + "sn");
             return;
         }
-        if (t == AbilityType.BLOOD_MOON && slot == 1 && p.getHealth() <= 4.0) { Util.bar(p, "<red>Blood Moon için canın çok düşük!"); return; }
         if (t == AbilityType.RIFT && slot == 2 && pl.domains.teleportBlocked(p)) { Util.bar(p, "<red>Düşman Domain'i ışınlanmayı kısıtlıyor!"); return; }
 
         boolean emp = pr.empowered;
@@ -52,14 +51,15 @@ public final class Abilities {
         double sc = pl.domains.areaMult(p) * (emp ? 1.35 : 1.0);
         Ctx cx = new Ctx(dm, sc, emp);
         double cdSec = awakened ? (slot == 1 ? 6.0 : 11.0)
-                : (slot == 1 ? t.cd1 : t.cd2) * pl.domains.cdMult(p) * pl.getConfig().getDouble("combat.cooldown-multiplier", 1.0);
+                : (slot == 1 ? t.cd1 : t.cd2) * pl.domains.cdMult(p) * pl.getConfig().getDouble("combat.cooldown-multiplier", 1.0) * (t.hasDomain ? 1.0 : 0.75);
         if (riftStack) {
             long cdMs2 = (long) (t.cd2 * 1000.0 * pl.domains.cdMult(p) * cfgCd);
             if (pr.riftCharges == 2) pr.riftRecharge = now + cdMs2;
+            pr.riftTotal = cdMs2;
             pr.riftCharges--;
             pr.cd.put(key, now + 1200);
             Util.bar(p, "<light_purple>Dimensional Break <gray>kalan: <white>" + pr.riftCharges + "/2");
-        } else pr.cd.put(key, now + (long) (cdSec * 1000));
+        } else { pr.cd.put(key, now + (long) (cdSec * 1000)); pr.cdTotal.put(key, (long) (cdSec * 1000)); }
         if (emp) {
             Fx.ring(p.getLocation().add(0, 0.2, 0), 2, 30, 0, q -> Fx.dust(q, t.color, 2f));
             Fx.snd(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1.5f, 1.4f);
@@ -68,14 +68,14 @@ public final class Abilities {
         Fx.castSfx(p.getLocation(), t, slot);
         if (awakened) { if (!pl.awakened.cast(p, slot, cx)) pr.cd.remove(key); }
         else switch (t) {
-            case EXECUTION -> { if (slot == 1) bloodChain(p, cx); else guillotine(p, cx); }
+            case EXECUTION -> { if (slot == 1) pl.skills.bloodChain(p, cx); else pl.skills.guillotine(p, cx); }
             case RAGNAROK -> { if (slot == 1) titanSlam(p, cx); else meteorStrike(p, cx); }
             case RIFT -> { if (slot == 1) spaceCrush(p, cx); else riftBlink(p, cx); }
             case VOID -> { if (slot == 1) eventHorizon(p, cx); else silenceField(p, cx); }
-            case INFERNO -> { if (slot == 1) infernoBeam(p, cx); else phoenix(p, cx); }
-            case OBLIVION -> { if (slot == 1) cursedBarrage(p, cx); else cursedOverdrive(p, cx); }
-            case PHANTOM -> { if (slot == 1) legion(p, cx); else hauntedField(p, cx); }
-            case BLOOD_MOON -> { if (slot == 1) moonDescends(p, cx); else eclipseRage(p, cx); }
+            case INFERNO -> { if (slot == 1) pl.skills.dragonRush(p, cx); else pl.skills.infernoNova(p, cx); }
+            case OBLIVION -> { if (slot == 1) pl.skills.cursedChains(p, cx); else pl.skills.cursedSeal(p, cx); }
+            case PHANTOM -> { if (slot == 1) pl.skills.spiritDash(p, cx); else if (!pl.skills.soulDrain(p, cx)) pr.cd.remove(key); }
+            case BLOOD_MOON -> { if (slot == 1) pl.skills.bloodScythe(p, cx); else pl.skills.crimsonFrenzy(p, cx); }
         }
 
         long prev = pr.lastUse;
@@ -108,10 +108,11 @@ public final class Abilities {
         if (pr.overdriveUntil > now) m *= 1.3;
         if (pr.eclipseUntil > now) m *= 1.2;
         if (t == AbilityType.BLOOD_MOON && pr.passiveOn) m *= 1 + lunarBonus(p);
+        if (!t.hasDomain) m *= 1.15;
         return m;
     }
 
-    private double maxHp(LivingEntity e) {
+    double maxHp(LivingEntity e) {
         AttributeInstance a = e.getAttribute(Attribute.MAX_HEALTH);
         return a != null ? a.getValue() : 20.0;
     }

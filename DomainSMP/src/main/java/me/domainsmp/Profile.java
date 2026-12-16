@@ -16,7 +16,9 @@ public final class Profile {
     public final Map<String, Long> cd = new HashMap<>();
     public int riftCharges = 2;
     public long riftRecharge;
-    public BossBar bar;
+    public BossBar bar, barCharge, barCd1, barCd2, barDom;
+    public final Map<String, Long> cdTotal = new HashMap<>();
+    public long riftTotal = 1;
 
     public Profile(UUID id) { this.id = id; }
 

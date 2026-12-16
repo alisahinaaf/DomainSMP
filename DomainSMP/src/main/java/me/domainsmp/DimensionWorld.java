@@ -1,27 +1,17 @@
 package me.domainsmp;
 
 import org.bukkit.*;
-import org.bukkit.block.Biome;
-import org.bukkit.generator.BiomeProvider;
 import org.bukkit.generator.ChunkGenerator;
-import org.bukkit.generator.WorldInfo;
 
 import java.util.*;
 
-/** Domain arenalarının kurulduğu boş (void) dünya. Her tema kendi bölgesinde, bölgeye göre biyom (sis rengi) değişir. */
+/** Domain arenalarının kurulduğu TAMAMEN BOŞ (void) dünya. */
 public final class DimensionWorld {
     private DimensionWorld() {}
-    public static final String NAME = "domain_dimension";
+    public static final String NAME = "domain_void";
     public static final int FLOOR_Y = 120;
     private static World world;
     private static final Map<Integer, Set<Integer>> used = new HashMap<>();
-
-    private static Biome[] biomes() {
-        return new Biome[]{
-                Biome.CRIMSON_FOREST, Biome.BASALT_DELTAS, Biome.WARPED_FOREST, Biome.THE_END,
-                Biome.CRIMSON_FOREST, Biome.SOUL_SAND_VALLEY, Biome.NETHER_WASTES, Biome.BASALT_DELTAS, Biome.THE_END, Biome.THE_END,
-                Biome.NETHER_WASTES, Biome.CRIMSON_FOREST, Biome.SOUL_SAND_VALLEY, Biome.BASALT_DELTAS, Biome.THE_END};
-    }
 
     public static final class VoidGen extends ChunkGenerator {
         @Override public Location getFixedSpawnLocation(World w, Random r) { return new Location(w, 0, 200, 0); }
@@ -33,27 +23,43 @@ public final class DimensionWorld {
         public boolean shouldGenerateStructures() { return false; }
     }
 
-    public static final class Biomes extends BiomeProvider {
-        private final Biome[] b = biomes();
-        @Override public Biome getBiome(WorldInfo wi, int x, int y, int z) { return b[Math.floorMod(Math.floorDiv(x, 1000), b.length)]; }
-        @Override public List<Biome> getBiomes(WorldInfo wi) { return new ArrayList<>(new LinkedHashSet<>(Arrays.asList(b))); }
+    private static boolean isVoid(World w) {
+        for (int x : new int[]{0, 500, 1500, 3500})
+            for (int y = w.getMinHeight(); y < 140; y += 3)
+                if (!w.getBlockAt(x, y, 0).getType().isAir()) return false;
+        return true;
+    }
+
+    private static void setup(World w) {
+        w.setAutoSave(false);
+        w.setStorm(false);
+        w.setThundering(false);
+        w.setTime(18000);
+        w.setSpawnLocation(0, 200, 0);
     }
 
     public static void init(DomainSMP pl) {
+        World w = null;
         try {
-            WorldCreator wc = new WorldCreator(NAME).generator(new VoidGen()).biomeProvider(new Biomes())
-                    .environment(World.Environment.NORMAL).generateStructures(false);
-            world = Bukkit.createWorld(wc);
-            if (world != null) {
-                world.setAutoSave(false);
-                world.setStorm(false);
-                world.setThundering(false);
-                world.setTime(18000);
-                world.setSpawnLocation(0, 200, 0);
-                pl.getLogger().info("Domain boyutu hazır: " + NAME);
-            }
+            WorldCreator wc = new WorldCreator(NAME).environment(World.Environment.NORMAL).type(WorldType.FLAT).generateStructures(false)
+                    .generatorSettings("{\"layers\":[{\"block\":\"minecraft:air\",\"height\":1}],\"biome\":\"minecraft:the_void\",\"features\":false,\"lakes\":false,\"structure_overrides\":[]}");
+            w = Bukkit.createWorld(wc);
         } catch (Throwable t) {
-            pl.getLogger().severe("Domain boyutu oluşturulamadı: " + t);
+            pl.getLogger().warning("Flat-void dünya oluşturulamadı: " + t);
+        }
+        if (w == null || !isVoid(w)) {
+            try {
+                WorldCreator wc = new WorldCreator(NAME + "_alt").generator(new VoidGen()).environment(World.Environment.NORMAL).generateStructures(false);
+                World alt = Bukkit.createWorld(wc);
+                if (alt != null) w = alt;
+            } catch (Throwable t) {
+                pl.getLogger().severe("Yedek void dünya da oluşturulamadı: " + t);
+            }
+        }
+        world = w;
+        if (world != null) {
+            setup(world);
+            pl.getLogger().info("Domain boyutu hazır: " + world.getName() + (isVoid(world) ? " (void doğrulandı)" : " (UYARI: dünya tam boş değil!)"));
         }
     }
 

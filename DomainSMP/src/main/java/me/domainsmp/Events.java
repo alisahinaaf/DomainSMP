@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -15,6 +16,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -154,6 +156,7 @@ public final class Events implements Listener {
                 if (ap.type == AbilityType.BLOOD_MOON && ap.passiveOn) mul *= 1 + pl.abilities.lunarBonus(a);
                 if (ap.overdriveUntil > now && e.getEntity() instanceof LivingEntity lv) pl.abilities.overdriveWave(a, lv);
                 if (ap.eclipseUntil > now) healer = a;
+                if (ap.awakenUntil > now && e.getEntity() instanceof Player vo && pl.domains.ownerDomain(vo) != null) mul *= 1.5;
             }
         }
         if (mul != 1.0) e.setDamage(e.getDamage() * mul);
@@ -167,6 +170,11 @@ public final class Events implements Listener {
         Profile pr = pl.profile(p);
         if (pr.noFallUntil > System.currentTimeMillis()) { e.setCancelled(true); return; }
         if (pr.passiveOn && (pr.type == AbilityType.PHANTOM || pr.type == AbilityType.RIFT)) e.setDamage(e.getDamage() * 0.5);
+    }
+
+    @EventHandler
+    public void onFallingBlock(EntityChangeBlockEvent e) {
+        if (e.getEntity() instanceof FallingBlock && isDim(e.getBlock().getWorld())) { e.setCancelled(true); e.getEntity().remove(); }
     }
 
     @EventHandler

@@ -7,19 +7,19 @@ import static org.bukkit.Material.*;
 /** 15 domainin her biri için özgün arazi/yapı tasarımı. */
 public final class ArenaBuilders {
     private ArenaBuilders() {}
-    private static final AbilityType EX = AbilityType.EXECUTION, RA = AbilityType.RAGNAROK, RI = AbilityType.RIFT, VO = AbilityType.VOID;
-    private static final Material CHAIN_M = chainMat();
-    private static Material chainMat() {
+    static final AbilityType EX = AbilityType.EXECUTION, RA = AbilityType.RAGNAROK, RI = AbilityType.RIFT, VO = AbilityType.VOID;
+    static final Material CHAIN_M = chainMat();
+    static Material chainMat() {
         for (String n : new String[]{"IRON_CHAIN", "CHAIN"}) { Material m = Material.matchMaterial(n); if (m != null) return m; }
         return Material.IRON_BARS;
     }
-    private static final Material[] RAINBOW = {RED_CONCRETE, ORANGE_CONCRETE, YELLOW_CONCRETE, LIME_CONCRETE, CYAN_CONCRETE, BLUE_CONCRETE, PURPLE_CONCRETE};
+    static final Material[] RAINBOW = {RED_CONCRETE, ORANGE_CONCRETE, YELLOW_CONCRETE, LIME_CONCRETE, CYAN_CONCRETE, BLUE_CONCRETE, PURPLE_CONCRETE};
 
-    private static int x(double r, double ang) { return (int) Math.round(Math.cos(ang) * r); }
-    private static int z(double r, double ang) { return (int) Math.round(Math.sin(ang) * r); }
-    private static int yh(Arena.Hf f, int i, int j) { return (int) Math.round(f.h(i, j)); }
-    private static Arena.Mf checker(Material p, Material q) { return (i, j) -> ((i + j) & 1) == 0 ? p : q; }
-    private static boolean onRamp(int i, int j, double margin) {
+    static int x(double r, double ang) { return (int) Math.round(Math.cos(ang) * r); }
+    static int z(double r, double ang) { return (int) Math.round(Math.sin(ang) * r); }
+    static int yh(Arena.Hf f, int i, int j) { return (int) Math.round(f.h(i, j)); }
+    static Arena.Mf checker(Material p, Material q) { return (i, j) -> ((i + j) & 1) == 0 ? p : q; }
+    static boolean onRamp(int i, int j, double margin) {
         double d = Math.hypot(i, j), ang = Math.atan2(j, i), k = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
         return Math.abs(d * Math.sin(ang - k)) < margin;
     }
@@ -28,19 +28,19 @@ public final class ArenaBuilders {
         switch (d.key) {
             case "EXECUTION" -> execution(a);
             case "RAGNAROK" -> ragnarok(a);
-            case "RIFT" -> rift(a, false);
+            case "RIFT" -> ArenaBuilders2.riftGeode(a);
             case "VOID" -> voidArena(a);
-            case "EXECUTION+RAGNAROK" -> bloodApocalypse(a);
-            case "EXECUTION+RIFT" -> { rift(a, true); cathedral(a); }
+            case "EXECUTION+RAGNAROK" -> { bloodApocalypse(a); ArenaBuilders2.volcanoExtras(a); }
+            case "EXECUTION+RIFT" -> ArenaBuilders2.fracturedFuneral(a);
             case "EXECUTION+VOID" -> bloodVoid(a);
-            case "RAGNAROK+RIFT" -> worldFracture(a);
+            case "RAGNAROK+RIFT" -> ArenaBuilders2.crackedEarth(a);
             case "RAGNAROK+VOID" -> singularity(a);
-            case "RIFT+VOID" -> infiniteNothing(a);
-            case "EXECUTION+RAGNAROK+RIFT" -> chaosParadise(a);
-            case "EXECUTION+RAGNAROK+VOID" -> endOfBlood(a);
-            case "EXECUTION+RIFT+VOID" -> eternalNightmare(a);
+            case "RIFT+VOID" -> ArenaBuilders2.infiniteCorridor(a);
+            case "EXECUTION+RAGNAROK+RIFT" -> ArenaBuilders2.chaosParkour(a);
+            case "EXECUTION+RAGNAROK+VOID" -> { endOfBlood(a); ArenaBuilders2.bloodExtras(a); }
+            case "EXECUTION+RIFT+VOID" -> ArenaBuilders2.nightmareForest(a);
             case "RAGNAROK+RIFT+VOID" -> collapseOfReality(a);
-            default -> zero(a);
+            default -> ArenaBuilders2.zeroBabel(a);
         }
         if (a.enemySpots.isEmpty())
             for (int i = 0; i < 8; i++) a.enemy(x(14, i * Math.PI / 4), 0, z(14, i * Math.PI / 4));
@@ -140,14 +140,14 @@ public final class ArenaBuilders {
     }
 
     // ================================================================ 3) RIFT: aynalı kırık adalar + portallar
-    private static Arena.Mf riftTop(int r) {
+    static Arena.Mf riftTop(int r) {
         return (i, j) -> { double d = Math.hypot(i, j) / r; if (d < 0.3) return PURPUR_BLOCK; if (d < 0.8) return ((i + j) & 1) == 0 ? OBSIDIAN : CRYING_OBSIDIAN; return AMETHYST_BLOCK; };
     }
-    private static Arena.Mf gothTop(int r) {
+    static Arena.Mf gothTop(int r) {
         return (i, j) -> { double d = Math.hypot(i, j) / r; if (d < 0.3) return RED_NETHER_BRICKS; if (d < 0.8) return ((i + j) & 1) == 0 ? BLACKSTONE : POLISHED_BLACKSTONE; return NETHER_BRICKS; };
     }
 
-    private static void shard(Arena a, int x0, int y0, int z0, int r, boolean goth) {
+    static void shard(Arena a, int x0, int y0, int z0, int r, boolean goth) {
         a.island(x0, y0, z0, r, r * 2, goth ? gothTop(r) : riftTop(r),
                 goth ? new Material[]{BLACKSTONE, DEEPSLATE, BASALT} : new Material[]{AMETHYST_BLOCK, OBSIDIAN, CRYING_OBSIDIAN});
         Material crys = goth ? POLISHED_BLACKSTONE_BRICKS : AMETHYST_BLOCK;
@@ -186,7 +186,7 @@ public final class ArenaBuilders {
         }
     }
 
-    private static void cathedral(Arena a) {
+    static void cathedral(Arena a) {
         for (int s = -1; s <= 1; s += 2) {
             for (int zz = -8; zz <= 8; zz += 4) { a.cyl(s * 6, 1, zz, 1, 9, POLISHED_BLACKSTONE_BRICKS); a.block(s * 6, 10, zz, SOUL_LANTERN); }
             a.line(s * 6, 10, -8, s * 6, 10, 8, 1, POLISHED_BLACKSTONE_BRICKS);
@@ -287,7 +287,7 @@ public final class ArenaBuilders {
     }
 
     // ================================================================ 8) DÜNYA PARÇALANMASI: katmanlı gezegen parçaları
-    private static void planetChunk(Arena a, int x0, int y0, int z0, int r) {
+    static void planetChunk(Arena a, int x0, int y0, int z0, int r) {
         a.islandL(x0, y0, z0, r, r * 2,
                 (i, j) -> (Math.floorMod(i, 6) == 0 && Math.floorMod(j, 6) == 0) ? GILDED_BLACKSTONE : (((i + j) & 1) == 0 ? BLACKSTONE : POLISHED_BLACKSTONE),
                 p -> p < 20 ? DEEPSLATE : (p < 45 ? COBBLED_DEEPSLATE : (p < 72 ? MAGMA_BLOCK : OBSIDIAN)));
@@ -321,7 +321,7 @@ public final class ArenaBuilders {
     }
 
     // ================================================================ 9) TEKİLLİK: kara deliğe akan huni
-    private static void arcRing(Arena a, int y, int r, int wd, double st, double en, Material... ms) {
+    static void arcRing(Arena a, int y, int r, int wd, double st, double en, Material... ms) {
         if (en > 360) { a.ringSector(0, y, 0, r, wd, 2, st, 360, ms); a.ringSector(0, y, 0, r, wd, 2, 0, en - 360, ms); }
         else a.ringSector(0, y, 0, r, wd, 2, st, en, ms);
     }
@@ -518,7 +518,7 @@ public final class ArenaBuilders {
     }
 
     // ================================================================ 15) DOMAIN ZERO: dört gerçekliğin kırık küresi
-    private static void fragment(Arena a, int type, int fx, int fy, int fz, int hub) {
+    static void fragment(Arena a, int type, int fx, int fy, int fz, int hub) {
         Arena.Mf top;
         Material[] under;
         switch (type) {

@@ -15,13 +15,13 @@ public enum AbilityType {
             "Event Horizon", "Silence Field", "Void Presence", "THE LAST NOTHING", 18, 36),
     // Domain'i olmayanlar
     INFERNO("Cehennem Ateşi", false, Material.BLAZE_ROD, Material.MAGMA_CREAM, "#ff3b1f", Color.fromRGB(255, 60, 20),
-            "Infernal Beam", "Phoenix Ascension", "Hellborn", null, 14, 32),
+            "Dragon Rush", "Inferno Nova", "Hellborn", null, 14, 32),
     OBLIVION("Lanetli Enerji", false, Material.WITHER_SKELETON_SKULL, Material.FERMENTED_SPIDER_EYE, "#a020f0", Color.fromRGB(160, 30, 240),
-            "Cursed Barrage", "Cursed Overdrive", "Cursed Resonance", null, 12, 36),
+            "Cursed Chains", "Cursed Seal", "Cursed Resonance", null, 12, 36),
     PHANTOM("Hayalet", false, Material.PHANTOM_MEMBRANE, Material.GHAST_TEAR, "#8fd3ff", Color.fromRGB(140, 210, 255),
-            "Phantom Legion", "Haunted Field", "Ethereal", null, 16, 34),
+            "Spirit Dash", "Soul Drain", "Ethereal", null, 16, 34),
     BLOOD_MOON("Kanlı Ay", false, Material.NETHERITE_AXE, Material.REDSTONE, "#b0001a", Color.fromRGB(176, 0, 26),
-            "Blood Moon Descends", "Eclipse Rage", "Lunar Fury", null, 18, 42);
+            "Blood Scythe", "Crimson Frenzy", "Lunar Fury", null, 18, 42);
 
     public final String tr;
     public final boolean hasDomain;

@@ -7,6 +7,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Orientable;
+import org.bukkit.entity.FallingBlock;
 import org.bukkit.util.Vector;
 
 import java.util.*;
@@ -172,7 +173,9 @@ public final class Arena {
         int R = (int) Math.ceil(r);
         for (int i = -R; i <= R; i++) for (int j = -R; j <= R; j++) {
             if (i * i + j * j > r * r) continue;
-            int y = baseY + (int) Math.round(f.h(i, j));
+            double hv = f.h(i, j);
+            if (Double.isNaN(hv)) continue;
+            int y = baseY + (int) Math.round(hv);
             set(dx + i, y, dz + j, top.m(i, j), 1);
             for (int t = 1; t < depth; t++) set(dx + i, y - t, dz + j, pick(body), 1);
         }
@@ -182,6 +185,16 @@ public final class Arena {
         int R = (int) Math.ceil(r);
         for (int i = -R; i <= R; i++) for (int j = -R; j <= R; j++) {
             if (i * i + j * j > r * r) continue;
+            for (int t = 0; t < th; t++) set(dx + i, dy - t, dz + j, f.m(i, j), 1);
+        }
+    }
+
+    public void ringF(int dx, int dy, int dz, double r, double wd, int th, Mf f) {
+        int R = (int) Math.ceil(r);
+        double in = Math.max(0, r - wd);
+        for (int i = -R; i <= R; i++) for (int j = -R; j <= R; j++) {
+            double d = i * i + j * j;
+            if (d > r * r || d < in * in) continue;
             for (int t = 0; t < th; t++) set(dx + i, dy - t, dz + j, f.m(i, j), 1);
         }
     }
@@ -528,12 +541,27 @@ public final class Arena {
         return Math.sqrt(ops.get(idx).d2());
     }
 
-    public int shrink(double r) {
-        int n = 0;
+    public int shrink(double r) { return shrink(r, false); }
+
+    public int shrink(double r, boolean all) {
+        int n = 0, falling = 0;
         double r2 = r * r;
         while (shrinkPtr >= 0 && ops.get(shrinkPtr).d2() > r2) {
             Op o = ops.get(shrinkPtr);
-            if (o.tag() == 1 && !gone[shrinkPtr]) { w.getBlockAt(o.x(), o.y(), o.z()).setType(Material.AIR, false); gone[shrinkPtr] = true; n++; }
+            if ((all || o.tag() == 1) && !gone[shrinkPtr]) {
+                Block b = w.getBlockAt(o.x(), o.y(), o.z());
+                if (falling < 30 && (o.y() & 1) == 0 && rnd.nextInt(6) == 0 && !b.getType().isAir()) {
+                    try {
+                        FallingBlock fb = w.spawnFallingBlock(b.getLocation().add(0.5, 0, 0.5), b.getBlockData());
+                        fb.setDropItem(false);
+                        fb.setHurtEntities(false);
+                        falling++;
+                    } catch (Throwable ignored) { }
+                }
+                b.setType(Material.AIR, false);
+                gone[shrinkPtr] = true;
+                n++;
+            }
             shrinkPtr--;
         }
         return n;

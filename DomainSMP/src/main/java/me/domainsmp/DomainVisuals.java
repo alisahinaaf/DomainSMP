@@ -407,12 +407,7 @@ public final class DomainVisuals {
     }
 
     // ------------------------------------------------------------ sahiplerin auraları
-    private static void auras(Domain d) {
-        for (Player p : owners(d)) {
-            AbilityType ty = Profiles.type(p);
-            if (ty != null) Aura.render(p.getLocation(), ty, d.age, 1);
-        }
-    }
+    private static void auras(Domain d) { /* sahip aurası kaldırıldı: domain içinde görüşü kapatıyordu */ }
 
     // ============================================================ KUBBE, YILDIRIM, OLAYLAR
     private static void lightning(Domain d) {
@@ -456,6 +451,7 @@ public final class DomainVisuals {
 
     static void dmg(Domain d, LivingEntity e, double a) {
         a *= Abilities.dmgScale();
+        if (e instanceof Player ep && DomainSMP.get().profile(ep).awakenUntil > System.currentTimeMillis()) a *= 0.5;
         Fx.snd(e.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.8f, 0.7f);
         Player s = firstOwner(d);
         Abilities.inAbility = true;

@@ -49,6 +49,11 @@ public final class DomainManager {
         return out;
     }
 
+    public Domain insideDomainOf(Player p) {
+        for (Domain d : active) if (d.inside.contains(p.getUniqueId()) && d.center.getWorld() == p.getWorld()) return d;
+        return null;
+    }
+
     public Domain ownerDomain(Player p) {
         for (Domain d : active) if (d.isOwner(p.getUniqueId()) && d.contains(p.getLocation())) return d;
         return null;
@@ -81,6 +86,7 @@ public final class DomainManager {
 
     public double incoming(Player victim) {
         double m = 1.0;
+        if (pl.profile(victim).awakenUntil > System.currentTimeMillis()) return 1.0;
         for (Domain d : inside(victim)) {
             if (d.isOwner(victim.getUniqueId())) continue;
             int c = 0;
@@ -197,7 +203,7 @@ public final class DomainManager {
     private void shrink(Domain d) {
         double f = 1 - (double) (d.age - 120) / Math.max(1, d.duration - 120);
         double r = 10 + 38 * Math.max(0, f);
-        int n = d.arena.shrink(r);
+        int n = d.arena.shrink(r, true);
         if (n > 0) {
             Fx.snd(d.center, Sound.ENTITY_GENERIC_EXPLODE, 5f, 0.5f);
             Fx.ring(d.center.clone().add(0, 0.5, 0), r, 120, 0, q -> { Fx.dust(q, Fx.GOLD, 2.6f); Fx.part(q, Particle.ASH, 3, 0.5, 0.05); });
@@ -467,6 +473,7 @@ public final class DomainManager {
     }
 
     private void debuff(Domain d, Player p) {
+        if (pl.profile(p).awakenUntil > System.currentTimeMillis()) return;
         int amp = d.size() == 1 ? 0 : Math.min(2, d.size() - 1);
         eff(p, PotionEffectType.SLOWNESS, 60, amp);
         if (d.comps.contains(AbilityType.RAGNAROK)) eff(p, PotionEffectType.WEAKNESS, 60, 0);
