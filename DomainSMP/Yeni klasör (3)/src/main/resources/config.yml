@@ -1,0 +1,32 @@
+config-version: 4
+ultimate:
+  charge-per-second: 0.6
+  charge-per-hit: 2.0
+  charge-per-ability: 3.0
+combat:
+  damage-multiplier: 1.8
+  cooldown-multiplier: 1.0
+particles:
+  density: 0.3
+  max-size: 1.8
+awakening:
+  duration-seconds: 20
+resource-pack:
+  # DomainSMP-Pack.zip dosyasını bir yere yükle (ör. GitHub raw) ve linkini + sha1 değerini yaz.
+  # Boş bırakırsan eski parçacık efektleri kullanılır.
+  url: ""
+  sha1: "8e142ecb374bdfaef3c1526644679274cea31d83"
+  required: false
+domain:
+  cast-seconds: 3.5
+  collision-window-seconds: 3.0
+  collision-max-distance: 150
+  duration:
+    single: 70
+    combined: 80
+    zero: 100
+  radius:
+    single: 52
+    pair: 66
+    triple: 80
+    zero: 100

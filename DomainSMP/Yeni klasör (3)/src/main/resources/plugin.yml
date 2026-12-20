@@ -1,0 +1,14 @@
+name: DomainSMP
+version: '${project.version}'
+main: me.domainsmp.DomainSMP
+api-version: '1.21'
+description: Domain SMP - 8 yetenek, 4 Domain Expansion ve Domain çakışmaları
+commands:
+  domain:
+    description: Domain SMP komutları
+    usage: /domain <set|give|charge|info|list|end>
+    aliases: [dsmp]
+permissions:
+  domainsmp.admin:
+    description: Domain SMP yönetici komutları
+    default: op
